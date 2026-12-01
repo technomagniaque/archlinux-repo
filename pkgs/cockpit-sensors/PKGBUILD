@@ -23,8 +23,7 @@ pkgver() {
 
 build() {
     cd "${_repo}"
-    npm ci --no-audit --no-fund
-    touch node_modules/.npm-install.stamp
+    # no package-lock.json in this project: its Makefile runs npm install itself (without NODE_ENV)
     NODE_ENV=production make
 }
 
