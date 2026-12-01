@@ -16,7 +16,10 @@ sha256sums=('SKIP')
 
 pkgver() {
     cd "${_repo}"
-    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+    # the version of manifest.json (the git tags lag behind it) + commits
+    local version
+    version=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' dockermanager/manifest.json | head -1)
+    printf "%s.r%s.%s" "${version}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
 }
 
 package() {

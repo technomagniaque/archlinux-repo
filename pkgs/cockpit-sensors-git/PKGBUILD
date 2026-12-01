@@ -20,7 +20,13 @@ sha256sums=('SKIP')
 
 pkgver() {
     cd "${_repo}"
-    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+    # last version tag + commits since it ("2.2.2-49-g5b5962f" -> "2.2.2.r49.g5b5962f")
+    local described
+    if described=$(git describe --long --tags --abbrev=7 --exclude='*-canary' 2>/dev/null); then
+        echo "${described}" | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+    else
+        printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+    fi
 }
 
 build() {
