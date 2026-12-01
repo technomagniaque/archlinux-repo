@@ -1,0 +1,40 @@
+# Maintainer: technomagniaque <technomagniaque@gmail.com>
+# Contributor: RXTX4816 <RXTX4816@proton.me>
+pkgname=cockpit-compose
+_repo=cockpit-compose
+_branch=main
+pkgver=0
+pkgrel=1
+pkgdesc="Docker Compose management plugin for Cockpit (technomagniaque fork)"
+arch=('any')
+url="https://github.com/technomagniaque/${_repo}"
+license=('AGPL-3.0-only' 'MIT' 'BSD-3-Clause' '0BSD' 'OFL-1.1')
+depends=('cockpit')
+optdepends=('docker: container runtime'
+            'docker-compose: Compose plugin for Docker'
+            'podman-compose: Compose with Podman')
+makedepends=('git' 'nodejs' 'npm')
+source=("${_repo}::git+${url}.git#branch=${_branch}")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "${_repo}"
+    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+    cd "${_repo}"
+    npm ci --no-audit --no-fund
+    npm run build
+}
+
+package() {
+    cd "${_repo}"
+    local dest="${pkgdir}/usr/share/cockpit/cockpit-compose"
+    install -d "${dest}"
+    install -m 0644 src/main.js src/main.css src/manifest.json src/index.html "${dest}/"
+    cp -r src/assets "${dest}/"
+    install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    install -Dm644 THIRD-PARTY-NOTICES.txt "${pkgdir}/usr/share/licenses/${pkgname}/THIRD-PARTY-NOTICES.txt"
+    install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+}

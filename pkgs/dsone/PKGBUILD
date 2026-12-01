@@ -1,0 +1,49 @@
+# Maintainer: technomagniaque <technomagniaque@gmail.com>
+# Contributor: lullabyX (upstream SONE, https://github.com/lullabyX/sone)
+#
+# Built from source: Tauri cannot emit pacman packages, so it builds its .deb
+# and package() unpacks it, like build-scripts/build/PKGBUILD of the project.
+pkgname=dsone
+_repo=dsone
+_branch=master
+pkgver=0
+pkgrel=1
+pkgdesc="Unofficial Deezer and TIDAL desktop client with bit-perfect audio (fork of SONE)"
+arch=('x86_64')
+url="https://github.com/technomagniaque/${_repo}"
+license=('GPL-3.0-only')
+depends=('webkit2gtk-4.1' 'gtk3' 'gstreamer' 'gst-plugins-base' 'gst-plugins-good'
+         'gst-plugins-bad' 'gst-libav' 'gst-plugin-pipewire' 'libsecret' 'alsa-lib'
+         'librsvg' 'libayatana-appindicator' 'libpulse')
+optdepends=('pipewire-pulse: PulseAudio compatibility for normal (non-exclusive) output')
+makedepends=('git' 'nodejs' 'npm' 'rust' 'cargo' 'pkgconf' 'openssl' 'dbus'
+             'gst-plugins-base-libs' 'gst-plugins-bad-libs' 'xdg-utils')
+options=('!lto' '!debug')
+source=("${_repo}::git+${url}.git#branch=${_branch}")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "${_repo}"
+    local version
+    version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+    printf "%s.r%s.%s" "${version}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+    cd "${_repo}"
+    # the pnpm version the project pins (packageManager in package.json)
+    local pnpm_version
+    pnpm_version=$(node -p "require('./package.json').packageManager.split('@')[1]")
+    export CARGO_HOME="${srcdir}/cargo-home"
+    npm exec --yes "pnpm@${pnpm_version}" -- install --frozen-lockfile
+    npm exec --yes "pnpm@${pnpm_version}" -- tauri build --bundles deb
+}
+
+package() {
+    cd "${_repo}/src-tauri/target/release/bundle/deb"
+    local deb
+    deb=$(ls dsone_*.deb | head -1)
+    mkdir -p "${srcdir}/deb"
+    bsdtar -xf "${deb}" -C "${srcdir}/deb"
+    bsdtar -xf "${srcdir}"/deb/data.tar.* -C "${pkgdir}"
+}

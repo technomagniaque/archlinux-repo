@@ -1,0 +1,56 @@
+# Maintainer: technomagniaque <technomagniaque@gmail.com>
+# Contributor: Philippe Bekaert (original hdspeconf)
+#
+# Same layout as the .deb: the binary and its image in /usr/lib/hdspeconf,
+# started from there by /usr/bin/hdspeconf (it loads dialog-warning.png from
+# its working directory).
+pkgname=hdspeconf
+_repo=hdspeconf
+_branch=main
+pkgver=0
+pkgrel=1
+pkgdesc="Configuration tool for RME HDSPe sound cards driven by the snd-hdspe driver"
+arch=('x86_64')
+url="https://github.com/technomagniaque/${_repo}"
+license=('GPL-3.0-or-later')
+depends=('wxwidgets-gtk3' 'alsa-lib' 'gcc-libs' 'glibc')
+optdepends=('snd-hdspe-dkms: the driver this tool configures')
+makedepends=('git')
+source=("${_repo}::git+${url}.git#branch=${_branch}")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "${_repo}"
+    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+    cd "${_repo}"
+    # the Makefile calls "wx-config"; Arch names it wx-config-gtk3 unless wxwidgets-common links it
+    mkdir -p "${srcdir}/bin"
+    if ! command -v wx-config >/dev/null; then
+        ln -sf /usr/bin/wx-config-gtk3 "${srcdir}/bin/wx-config"
+    fi
+    export PATH="${srcdir}/bin:${PATH}"
+    make depend
+    make
+}
+
+package() {
+    cd "${_repo}"
+    install -Dm755 hdspeconf "${pkgdir}/usr/lib/hdspeconf/hdspeconf"
+    install -Dm644 dialog-warning.png "${pkgdir}/usr/lib/hdspeconf/dialog-warning.png"
+    install -Dm755 /dev/stdin "${pkgdir}/usr/bin/hdspeconf" <<'SH'
+#!/bin/sh
+cd /usr/lib/hdspeconf && exec ./hdspeconf "$@"
+SH
+    install -Dm644 /dev/stdin "${pkgdir}/usr/share/applications/hdspeconf.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=HDSPeConf
+Comment=Configuration GUI for RME HDSPe sound cards
+Exec=hdspeconf
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;
+DESKTOP
+}

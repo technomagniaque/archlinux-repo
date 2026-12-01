@@ -1,0 +1,33 @@
+# Maintainer: technomagniaque <technomagniaque@gmail.com>
+pkgname=cockpit-docker
+_repo=cockpit-docker
+_branch=main
+pkgver=0
+pkgrel=1
+pkgdesc="Cockpit module to manage Docker containers (technomagniaque fork)"
+arch=('any')
+url="https://github.com/technomagniaque/${_repo}"
+license=('LGPL-2.1-or-later')
+depends=('cockpit' 'docker')
+optdepends=('criu: checkpoint and restore of containers')
+makedepends=('git' 'nodejs' 'npm' 'make' 'gettext')
+source=("${_repo}::git+${url}.git#branch=${_branch}")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "${_repo}"
+    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+    cd "${_repo}"
+    # devDependencies are needed to build: install them before switching to production mode
+    npm ci --no-audit --no-fund
+    touch node_modules/.npm-install.stamp
+    NODE_ENV=production make
+}
+
+package() {
+    cd "${_repo}"
+    NODE_ENV=production make install DESTDIR="${pkgdir}" PREFIX=/usr
+}

@@ -1,0 +1,55 @@
+# archlinux-repo
+
+Dépôt pacman de **technomagniaque** pour Arch Linux et CachyOS. L'action
+[Build](.github/workflows/build.yml) compile les paquets de `pkgs/` depuis
+les dépôts GitHub de technomagniaque, les signe avec une clé GPG dédiée et
+les publie dans la Release [`repo`](../../releases/tag/repo).
+
+Elle tourne chaque jour à 18 h (heure de Toronto), à chaque changement de
+`pkgs/` et à la demande (Actions → Build → Run workflow). Elle ne recompile
+que les paquets dont la branche source ou le PKGBUILD a changé.
+
+## Paquets
+
+| Paquet | Source | Branche |
+|---|---|---|
+| cockpit-docker | technomagniaque/cockpit-docker | main |
+| cockpit-dockermanager | technomagniaque/cockpit-dockermanager | main |
+| cockpit-compose | technomagniaque/cockpit-compose | main |
+| cockpit-sensors | technomagniaque/cockpit-sensors | main |
+| cockpit-sensors-git | technomagniaque/cockpit-sensors | feat/capteurs-supplementaires |
+| cockpit-rclone | technomagniaque/cockpit-rclone | main |
+| snd-hdspe-dkms | technomagniaque/snd-hdspe | main |
+| hdspeconf | technomagniaque/hdspeconf | main |
+| dsone | technomagniaque/dsone | master |
+| mygdoc | technomagniaque/mygdoc | main |
+
+`cockpit-sensors` et `cockpit-sensors-git` sont en conflit : un seul à la fois.
+
+## Utilisation
+
+1. Faire confiance à la clé de signature (une fois par machine) :
+
+   ```sh
+   curl -sSfL -o /tmp/technomagniaque.asc \
+       https://github.com/technomagniaque/archlinux-repo/releases/download/repo/technomagniaque.asc
+   gpg --show-keys --with-fingerprint /tmp/technomagniaque.asc   # vérifier l'empreinte
+   sudo pacman-key --add /tmp/technomagniaque.asc
+   sudo pacman-key --lsign-key <EMPREINTE>
+   ```
+
+2. Ajouter le dépôt à la fin de `/etc/pacman.conf` :
+
+   ```ini
+   [technomagniaque]
+   SigLevel = Required
+   Server = https://github.com/technomagniaque/archlinux-repo/releases/download/repo
+   ```
+
+3. `sudo pacman -Syu` puis, par exemple, `sudo pacman -S cockpit-sensors-git`.
+
+## Ajouter un paquet
+
+Créer `pkgs/<nom>/PKGBUILD` avec les variables `url` (dépôt GitHub, sans
+`.git`) et `_branch` (branche suivie) : le script s'en sert pour savoir si la
+source a changé.

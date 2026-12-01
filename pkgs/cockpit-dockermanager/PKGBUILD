@@ -1,0 +1,27 @@
+# Maintainer: technomagniaque <technomagniaque@gmail.com>
+# Contributor: Chris Bawden
+pkgname=cockpit-dockermanager
+_repo=cockpit-dockermanager
+_branch=main
+pkgver=0
+pkgrel=1
+pkgdesc="Lightweight Docker container manager for Cockpit (technomagniaque fork)"
+arch=('any')
+url="https://github.com/technomagniaque/${_repo}"
+license=('MIT')
+depends=('cockpit' 'docker')
+makedepends=('git')
+source=("${_repo}::git+${url}.git#branch=${_branch}")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "${_repo}"
+    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+package() {
+    cd "${_repo}"
+    install -d "${pkgdir}/usr/share/cockpit/dockermanager"
+    install -m 0644 dockermanager/* "${pkgdir}/usr/share/cockpit/dockermanager/"
+    install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

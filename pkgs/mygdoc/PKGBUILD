@@ -1,0 +1,48 @@
+# Maintainer: technomagniaque <technomagniaque@gmail.com>
+#
+# Runs on the system electron, like scripts/build-arch-pkg.sh of the project.
+pkgname=mygdoc
+_repo=mygdoc
+_branch=main
+pkgver=0
+pkgrel=1
+pkgdesc="Native Linux desktop client for Google Docs (online and offline) with dark theme and Dolphin integration"
+arch=('any')
+url="https://github.com/technomagniaque/${_repo}"
+license=('MIT')
+depends=('electron' 'libsecret' 'nss')
+makedepends=('git' 'nodejs' 'npm')
+source=("${_repo}::git+${url}.git#branch=${_branch}")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "${_repo}"
+    local version
+    version=$(node -p "require('./package.json').version")
+    printf "%s.r%s.%s" "${version}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+    cd "${_repo}"
+    # --ignore-scripts: no electron binary download, the system electron is used
+    npm ci --ignore-scripts --no-audit --no-fund
+    npm run build
+    npm prune --omit=dev --ignore-scripts
+}
+
+check() {
+    cd "${_repo}"
+    test -f dist/main/main.js
+}
+
+package() {
+    cd "${_repo}"
+    install -d "${pkgdir}/usr/lib/mygdoc"
+    cp -r dist package.json node_modules "${pkgdir}/usr/lib/mygdoc/"
+    install -Dm755 /dev/stdin "${pkgdir}/usr/bin/mygdoc" <<'SH'
+#!/bin/sh
+exec electron /usr/lib/mygdoc --enable-features=UseOzonePlatform,WaylandWindowDecorations --ozone-platform-hint=auto "$@"
+SH
+    install -Dm644 build/mygdoc.desktop "${pkgdir}/usr/share/applications/mygdoc.desktop"
+    install -Dm644 build/icons/512x512.png "${pkgdir}/usr/share/icons/hicolor/512x512/apps/mygdoc.png"
+}

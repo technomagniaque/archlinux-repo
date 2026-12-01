@@ -1,0 +1,19 @@
+# Mounts of cockpit-rclone-mount@.service use allow_other: enable it in
+# /etc/fuse.conf, as the .deb does (uncomment the line, or add it)
+_enable_allow_other() {
+    [ -f /etc/fuse.conf ] || return 0
+    grep -Eq '^[[:space:]]*user_allow_other[[:space:]]*$' /etc/fuse.conf && return 0
+    if grep -Eq '^[[:space:]]*#[[:space:]]*user_allow_other[[:space:]]*$' /etc/fuse.conf; then
+        sed -i 's/^[[:space:]]*#[[:space:]]*user_allow_other[[:space:]]*$/user_allow_other/' /etc/fuse.conf
+    else
+        echo "user_allow_other" >> /etc/fuse.conf
+    fi
+}
+
+post_install() {
+    _enable_allow_other
+}
+
+post_upgrade() {
+    _enable_allow_other
+}

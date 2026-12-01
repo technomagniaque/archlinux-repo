@@ -1,0 +1,37 @@
+# Maintainer: technomagniaque <technomagniaque@gmail.com>
+# Contributor: Philippe Bekaert (original snd-hdspe driver)
+#
+# DKMS builds the module for every installed kernel that has its headers
+# (e.g. linux-xanmod-headers, linux-cachyos-headers), through the pacman hooks
+# of the dkms package. Same layout as the .deb: /usr/src/alsa-hdspe-<version>.
+pkgname=snd-hdspe-dkms
+_repo=snd-hdspe
+_branch=main
+_dkmsname=alsa-hdspe
+pkgver=0
+pkgrel=1
+pkgdesc="ALSA driver for RME HDSPe MADI/AES/RayDAT/AIO/AIO Pro sound cards (DKMS)"
+arch=('any')
+url="https://github.com/technomagniaque/${_repo}"
+license=('GPL-3.0-or-later')
+depends=('dkms')
+optdepends=('hdspeconf: configuration tool for these cards')
+makedepends=('git')
+provides=('snd-hdspe')
+source=("${_repo}::git+${url}.git#branch=${_branch}")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "${_repo}"
+    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+package() {
+    cd "${_repo}"
+    local dest="${pkgdir}/usr/src/${_dkmsname}-${pkgver}"
+    install -d "${dest}"
+    cp -a Makefile dkms.conf LICENSE README.md sound "${dest}/"
+    [ -d doc ] && cp -a doc "${dest}/"
+    # dkms.conf must name the version of its directory
+    sed -i "s/^PACKAGE_VERSION=.*/PACKAGE_VERSION=\"${pkgver}\"/" "${dest}/dkms.conf"
+}

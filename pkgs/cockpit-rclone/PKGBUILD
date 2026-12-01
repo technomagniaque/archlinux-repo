@@ -1,0 +1,58 @@
+# Maintainer: technomagniaque <technomagniaque@gmail.com>
+#
+# Same layout as the .deb built by packaging/build_deb.py; the Debian postinst
+# is replaced by sysusers.d/tmpfiles.d (applied by pacman's systemd hooks) and
+# by cockpit-rclone.install for user_allow_other in /etc/fuse.conf.
+pkgname=cockpit-rclone
+_repo=cockpit-rclone
+_branch=main
+pkgver=0
+pkgrel=1
+pkgdesc="Cockpit extension for rclone, tuned for ZFS NAS and Google Drive"
+arch=('any')
+url="https://github.com/technomagniaque/${_repo}"
+license=('LicenseRef-unspecified')
+depends=('cockpit' 'python' 'rclone' 'fuse3')
+optdepends=('zfs-utils: atomic ZFS snapshots before transfers')
+makedepends=('git' 'python')
+install=cockpit-rclone.install
+source=("${_repo}::git+${url}.git#branch=${_branch}")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "${_repo}"
+    local version
+    version=$(python3 -c 'import re,sys; print(re.search(r"^VERSION = \"([^\"]+)\"", open("packaging/build_deb.py").read(), re.M).group(1))')
+    printf "%s.r%s.%s" "${version}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+check() {
+    cd "${_repo}"
+    python3 -B -m py_compile backend/*.py
+    python3 -m unittest discover -s tests
+}
+
+package() {
+    cd "${_repo}"
+    local f unit
+    for f in manifest.json index.html styles.css api.js profiles.js app.js; do
+        install -Dm644 "cockpit/${f}" "${pkgdir}/usr/share/cockpit/rclone/${f}"
+    done
+    install -Dm644 backend/rclone_core.py "${pkgdir}/usr/lib/cockpit-rclone/rclone_core.py"
+    install -Dm755 backend/rclone_oauth_listener.py "${pkgdir}/usr/lib/cockpit-rclone/rclone_oauth_listener.py"
+    install -Dm755 backend/rclone_ctl.py "${pkgdir}/usr/lib/cockpit-rclone/rclone-ctl.py"
+    install -Dm755 backend/rclone_job_runner.py "${pkgdir}/usr/lib/cockpit-rclone/rclone-job-runner.py"
+    for unit in systemd/*.service; do
+        install -Dm644 "${unit}" "${pkgdir}/usr/lib/systemd/system/${unit##*/}"
+    done
+
+    # unprivileged user for rclone serve (never root), as in the .deb
+    install -Dm644 /dev/stdin "${pkgdir}/usr/lib/sysusers.d/cockpit-rclone.conf" <<'CONF'
+u cockpit-rclone - "cockpit-rclone serve" /nonexistent /usr/bin/nologin
+CONF
+    install -Dm644 /dev/stdin "${pkgdir}/usr/lib/tmpfiles.d/cockpit-rclone.conf" <<'CONF'
+d /etc/cockpit-rclone 0700 root root -
+d /var/cache/cockpit-rclone 0755 root root -
+CONF
+    install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+}

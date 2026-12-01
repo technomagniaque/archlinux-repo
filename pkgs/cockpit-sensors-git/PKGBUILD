@@ -1,0 +1,36 @@
+# Maintainer: technomagniaque <technomagniaque@gmail.com>
+pkgname=cockpit-sensors-git
+_repo=cockpit-sensors
+_branch=feat/capteurs-supplementaires
+pkgver=0
+pkgrel=1
+pkgdesc="Cockpit sensors module with CPU power (RAPL), CPU frequencies, smartctl drives and French (branch feat/capteurs-supplementaires)"
+arch=('any')
+url="https://github.com/technomagniaque/${_repo}"
+license=('LGPL-2.1-or-later')
+depends=('cockpit' 'lm_sensors')
+optdepends=('pcp: sensor history'
+            'nvidia-utils: NVIDIA GPUs on the proprietary driver'
+            'smartmontools: temperatures of drives without a hwmon sensor')
+makedepends=('git' 'nodejs' 'npm' 'make' 'gettext')
+provides=('cockpit-sensors')
+conflicts=('cockpit-sensors')
+source=("${_repo}::git+${url}.git#branch=${_branch}")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "${_repo}"
+    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+    cd "${_repo}"
+    npm ci --no-audit --no-fund
+    touch node_modules/.npm-install.stamp
+    NODE_ENV=production make
+}
+
+package() {
+    cd "${_repo}"
+    NODE_ENV=production make install DESTDIR="${pkgdir}" PREFIX=/usr
+}
