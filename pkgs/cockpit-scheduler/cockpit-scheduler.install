@@ -1,0 +1,42 @@
+# Repris de packaging/debian-trixie/{preinst,postinst,postrm} de cockpit-scheduler.
+# scheduler.conf n'est pas un fichier de configuration du paquet : il est copié avant
+# la mise à jour, puis fusionné dans la nouvelle version.
+_conf=/opt/45drives/houston/scheduler/scheduler.conf
+_backup=/opt/45drives/houston/scheduler/.scheduler.conf.pre-upgrade
+_scripts=/opt/45drives/houston/scheduler/scripts
+
+pre_upgrade() {
+    if [ -f "${_conf}" ]; then
+        cp -p "${_conf}" "${_backup}"
+    fi
+}
+
+_configurer() {
+    if [ -f "${_backup}" ] && [ -f "${_scripts}/merge-scheduler-conf.py" ]; then
+        python3 "${_scripts}/merge-scheduler-conf.py" "${_backup}" || true
+    fi
+    if [ -f "${_scripts}/migrate-task-services.py" ]; then
+        python3 "${_scripts}/migrate-task-services.py" || true
+    fi
+    systemctl daemon-reload || true
+    systemctl enable houston-scheduler-monitor.service 2>/dev/null || true
+    systemctl restart houston-scheduler-monitor.service 2>/dev/null || true
+}
+
+post_install() {
+    _configurer
+}
+
+post_upgrade() {
+    _configurer
+}
+
+pre_remove() {
+    systemctl stop houston-scheduler-monitor.service 2>/dev/null || true
+    systemctl disable houston-scheduler-monitor.service 2>/dev/null || true
+}
+
+post_remove() {
+    systemctl daemon-reload || true
+    rm -f /etc/45drives/houston/scheduler/cloud-sync-client-creds.json || true
+}

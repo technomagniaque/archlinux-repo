@@ -25,9 +25,12 @@ que les paquets dont la branche source ou le PKGBUILD a changé.
 | mygdoc | technomagniaque/mygdoc | main |
 | cockpit-zfs | technomagniaque/cockpit-zfs | feat/permissions-avancees |
 | cockpit-file-sharing | technomagniaque/cockpit-file-sharing | feat/ksmbd |
+| cockpit-scheduler | technomagniaque/cockpit-scheduler (fork de 45Drives) | main |
 
 `cockpit-sensors` et `cockpit-sensors-git` sont en conflit : un seul à la fois.
 `cockpit-zfs` a besoin de `zfs-utils`, absent des dépôts officiels d'Arch (dépôt CachyOS ou archzfs).
+
+`numa-place` et `cockpit-openscap` n'existent que dans le dépôt Debian.
 
 Le dépôt jumeau pour Debian 13 est
 [debian-repo](https://github.com/technomagniaque/debian-repo).
