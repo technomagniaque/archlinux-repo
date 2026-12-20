@@ -1,0 +1,72 @@
+# Module ZFS pour Cockpit (fork 45Drives), branche feat/permissions-avancees.
+# Même construction que debian-repo/pkgs/cockpit-zfs : Yarn déclaré par le projet
+# (packageManager) par corepack, installation immuable (yarn.lock exact).
+pkgname=cockpit-zfs
+_repo=cockpit-zfs
+_branch=feat/permissions-avancees
+pkgver=0
+pkgrel=1
+pkgdesc="ZFS manager for Cockpit (45Drives cockpit-zfs, branch feat/permissions-avancees)"
+arch=('any')
+url="https://github.com/technomagniaque/${_repo}"
+license=('GPL-3.0-or-later')
+depends=('cockpit' 'cockpit-storaged' 'cockpit-packagekit' 'python' 'acl' 'attr'
+         'python-pip' 'sqlite' 'jq' 'msmtp' 'python-dateutil')
+# zfs-utils n'est pas dans les dépôts officiels d'Arch (CachyOS ou archzfs) :
+# en dépendance obligatoire, makepkg --syncdeps échouerait dans le conteneur de construction.
+optdepends=('zfs-utils: ZFS itself (CachyOS or archzfs repository)'
+            'nfs-utils: NFS shares'
+            'nfs4-acl-tools: NFSv4 ACLs (AUR)')
+makedepends=('git' 'nodejs-lts-jod' 'corepack' 'jq' 'moreutils' 'make')
+backup=('etc/45drives/zfs-storage-check.sh'
+        'etc/systemd/system/houston-zfs-storage-alert.service'
+        'etc/systemd/system/houston-zfs-storage-alert.timer'
+        'etc/zfs/zed.d/data-notify_zed_dbus_notify.sh'
+        'etc/zfs/zed.d/pool_import-led_zed_dbus_notify.sh'
+        'etc/zfs/zed.d/resilver_finish-notify_zed_dbus_notify.sh'
+        'etc/zfs/zed.d/scrub_finish-notify_zed_dbus_notify.sh'
+        'etc/zfs/zed.d/statechange-notify_zed_dbus_notify.sh'
+        'etc/zfs/zed.d/vdev_attach-led_zed_dbus_notify.sh'
+        'etc/zfs/zed.d/vdev_clear-led_zed_dbus_notify.sh')
+source=("${_repo}::git+${url}.git#branch=${_branch}"
+        "houston-common::git+https://github.com/45Drives/houston-common.git")
+sha256sums=('SKIP' 'SKIP')
+
+pkgver() {
+    cd "${_repo}"
+    local version
+    version=$(jq -r .version manifest.json)
+    printf "%s.r%s.g%s" "${version}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+    cd "${_repo}"
+    git submodule init
+    git config submodule.houston-common.url "${srcdir}/houston-common"
+    git -c protocol.file.allow=always submodule update
+}
+
+build() {
+    cd "${_repo}"
+    export COREPACK_ENABLE_DOWNLOAD_PROMPT=0 YARN_NODE_LINKER=node-modules YARN_ENABLE_SCRIPTS=true
+    export COREPACK_HOME="${srcdir}/corepack"
+    mkdir -p "${srcdir}/bin"
+    corepack enable --install-directory "${srcdir}/bin"
+    export PATH="${srcdir}/bin:${PATH}"
+    yarn --version
+    local f
+    for f in houston-common/package.json houston-common/houston-common-*/package.json; do
+        if [ -f "${f}" ]; then jq --tab 'del(.packageManager)' "${f}" | sponge "${f}"; fi
+    done
+    yarn install --immutable
+    make -C houston-common
+    yarn --cwd zfs run build
+}
+
+package() {
+    cd "${_repo}"
+    install -d "${pkgdir}/usr/share/cockpit/zfs"
+    cp -r --no-preserve=ownership zfs/dist/. "${pkgdir}/usr/share/cockpit/zfs/"
+    cp -r --no-preserve=ownership system_files/. "${pkgdir}/"
+    install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+}

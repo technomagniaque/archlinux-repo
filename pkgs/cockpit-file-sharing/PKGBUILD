@@ -1,0 +1,56 @@
+# Partage de fichiers Samba/NFS/ksmbd pour Cockpit (fork 45Drives), branche feat/ksmbd.
+# Même construction que debian-repo/pkgs/cockpit-file-sharing.
+pkgname=cockpit-file-sharing
+_repo=cockpit-file-sharing
+_branch=feat/ksmbd
+pkgver=0
+pkgrel=1
+pkgdesc="File sharing (Samba, NFS, ksmbd) for Cockpit (45Drives cockpit-file-sharing, branch feat/ksmbd)"
+arch=('any')
+url="https://github.com/technomagniaque/${_repo}"
+license=('GPL-3.0-or-later')
+depends=('cockpit' 'coreutils' 'curl' 'attr' 'findutils' 'inetutils' 'iproute2'
+         'systemd' 'nfs-utils' 'samba' 'python-botocore')
+optdepends=('ksmbd-tools: in-kernel SMB server (AUR)'
+            'rdma-core: RDMA'
+            'acl: POSIX ACLs'
+            'nfs4-acl-tools: NFSv4 ACLs (AUR)')
+makedepends=('git' 'nodejs-lts-jod' 'corepack' 'jq')
+source=("${_repo}::git+${url}.git#branch=${_branch}"
+        "houston-common::git+https://github.com/45Drives/houston-common.git")
+sha256sums=('SKIP' 'SKIP')
+
+pkgver() {
+    cd "${_repo}"
+    local version
+    version=$(jq -r .version manifest.json)
+    printf "%s.r%s.g%s" "${version}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+    cd "${_repo}"
+    git submodule init
+    git config submodule.houston-common.url "${srcdir}/houston-common"
+    git -c protocol.file.allow=always submodule update
+}
+
+build() {
+    cd "${_repo}"
+    export COREPACK_ENABLE_STRICT=0 YARN_NODE_LINKER=node-modules COREPACK_ENABLE_DOWNLOAD_PROMPT=0 CI=1
+    export COREPACK_HOME="${srcdir}/corepack"
+    mkdir -p "${srcdir}/bin"
+    corepack enable --install-directory "${srcdir}/bin"
+    export PATH="${srcdir}/bin:${PATH}"
+    yarn install
+    yarn workspace @45drives/houston-common-lib run build
+    yarn workspace @45drives/houston-common-ui run build
+    (cd file-sharing && yarn build-only)
+}
+
+package() {
+    cd "${_repo}"
+    install -d "${pkgdir}/usr/share/cockpit/file-sharing"
+    cp -r --no-preserve=ownership file-sharing/dist/. "${pkgdir}/usr/share/cockpit/file-sharing/"
+    install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+}
