@@ -11,7 +11,7 @@ arch=('any')
 url="https://github.com/technomagniaque/${_repo}"
 license=('GPL-3.0-or-later')
 depends=('cockpit' 'cockpit-storaged' 'cockpit-packagekit' 'python' 'acl' 'attr'
-         'python-pip' 'sqlite' 'jq' 'msmtp' 'python-dateutil')
+         'python-pip' 'sqlite' 'jq' 'msmtp' 'python-dateutil' 'mbuffer')
 # zfs-utils n'est pas dans les dépôts officiels d'Arch (CachyOS ou archzfs) :
 # en dépendance obligatoire, makepkg --syncdeps échouerait dans le conteneur de construction.
 optdepends=('zfs-utils: ZFS itself (CachyOS or archzfs repository)'
