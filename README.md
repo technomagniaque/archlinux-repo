@@ -26,9 +26,12 @@ que les paquets dont la branche source ou le PKGBUILD a changé.
 | cockpit-zfs | technomagniaque/cockpit-zfs | feat/permissions-avancees |
 | cockpit-file-sharing | technomagniaque/cockpit-file-sharing | feat/ksmbd |
 | cockpit-scheduler | technomagniaque/cockpit-scheduler (fork de 45Drives) | main |
+| opencode-mqtt | technomagniaque/opencode (paquet d'essai) | feat/mqtt-agent |
 
 `cockpit-sensors` et `cockpit-sensors-git` sont en conflit : un seul à la fois.
 `cockpit-zfs` a besoin de `zfs-utils`, absent des dépôts officiels d'Arch (dépôt CachyOS ou archzfs).
+
+`opencode-mqtt` prend la place du paquet officiel `opencode` et compile un commit précis, écrit dans son PKGBUILD.
 
 `numa-place` et `cockpit-openscap` n'existent que dans le dépôt Debian.
 
