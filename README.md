@@ -23,20 +23,21 @@ que les paquets dont la branche source ou le PKGBUILD a changé.
 | hdspeconf | technomagniaque/hdspeconf | main |
 | dsone | technomagniaque/dsone | master |
 | mygdoc | technomagniaque/mygdoc | main |
+| magnitude-desktop-eti | technomagniaque/magnitude (fork de magnitudedev) | main |
 | cockpit-zfs | technomagniaque/cockpit-zfs | feat/permissions-avancees |
 | cockpit-file-sharing | technomagniaque/cockpit-file-sharing | feat/ksmbd |
 | cockpit-scheduler | technomagniaque/cockpit-scheduler (fork de 45Drives) | main |
-| opencode-mqtt | technomagniaque/opencode (paquet d'essai) | feat/mqtt-agent |
-| magnitude-desktop-eti | technomagniaque/magnitude (fork de magnitudedev) | main |
+| opencode-mqtt | technomagniaque/opencode-mqtt (paquet d'essai) | feat/mqtt-agent |
 
 `cockpit-sensors` et `cockpit-sensors-git` sont en conflit : un seul à la fois.
 `cockpit-zfs` a besoin de `zfs-utils`, absent des dépôts officiels d'Arch (dépôt CachyOS ou archzfs).
 
 `opencode-mqtt` prend la place du paquet officiel `opencode` et compile un commit précis, écrit dans son PKGBUILD.
-`magnitude-desktop-eti` remplace `magnitude-desktop` (l'un ou l'autre) : moteur
-compris dans le paquet, mise à jour interne coupée (c'est pacman qui le met à jour).
 
 `numa-place` et `cockpit-openscap` n'existent que dans le dépôt Debian.
+
+`magnitude-desktop-eti` remplace `magnitude-desktop` et `magnitude-bin` : moteur compris
+dans le paquet, mise à jour interne coupée (c'est pacman qui le met à jour).
 
 Le dépôt jumeau pour Debian 13 est
 [debian-repo](https://github.com/technomagniaque/debian-repo).
