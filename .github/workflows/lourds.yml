@@ -1,0 +1,95 @@
+name: Paquets lourds
+
+# The packages marked pkgs/<name>/.lourd: built apart from Build, each on its own
+# server, then signed and published. Only the last job, a few minutes long, shares
+# the queue of Build. Runs at night in Toronto, far from the 18:00 of Build.
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['pkgs/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lourds
+  cancel-in-progress: false
+
+jobs:
+  choisir:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      paquets: ${{ steps.choix.outputs.paquets }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: choix
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export LC_ALL=C
+          gh release download repo --pattern state.txt --dir /tmp
+          paquets=()
+          for marque in pkgs/*/.lourd; do
+              [ -e "$marque" ] || continue
+              dir=$(dirname "$marque")/
+              name=$(basename "$dir")
+              read -r url branch < <(bash -c 'source "$1/PKGBUILD"; echo "${url} ${_branch}"' _ "$dir")
+              sha=$(git ls-remote "$url.git" "refs/heads/$branch" | cut -f1)
+              recipe=$(cat "$dir"* | sha256sum | cut -c1-16)
+              if grep -qxF "$name $sha $recipe" /tmp/state.txt; then
+                  echo "$name: unchanged"
+              else
+                  paquets+=("$name")
+              fi
+          done
+          echo "paquets=$(jq -cn '$ARGS.positional' --args "${paquets[@]}")" | tee -a "$GITHUB_OUTPUT"
+
+  fabriquer:
+    needs: choisir
+    if: needs.choisir.outputs.paquets != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        paquet: ${{ fromJSON(needs.choisir.outputs.paquets) }}
+    uses: ./.github/workflows/fabriquer.yml
+    with:
+      paquet: ${{ matrix.paquet }}
+
+  publier:
+    needs: [choisir, fabriquer]
+    # publishes what was built even when another heavy package failed
+    if: ${{ !cancelled() && needs.choisir.result == 'success' && needs.choisir.outputs.paquets != '[]' }}
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    concurrency:
+      group: build-repo
+      cancel-in-progress: false
+    steps:
+      - name: Outils
+        run: pacman -Syu --noconfirm --needed git github-cli
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: paquet-*
+          path: /tmp/artefacts
+      - name: Signer et publier
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNING_KEY: ${{ secrets.ARCH_SIGNING_KEY }}
+          PREBUILT: /tmp/prebuilt
+        run: |
+          mkdir -p "$PREBUILT"
+          for dir in /tmp/artefacts/paquet-*/; do
+              [ -d "$dir" ] || continue
+              name=$(basename "$dir")
+              mv "$dir" "$PREBUILT/${name#paquet-}"
+          done
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          ./scripts/build-repo.sh
