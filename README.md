@@ -23,6 +23,7 @@ que les paquets dont la branche source ou le PKGBUILD a changé.
 | hdspeconf | technomagniaque/hdspeconf | main |
 | dsone | technomagniaque/dsone | master |
 | mygdoc | technomagniaque/mygdoc | main |
+| magnitude-desktop-eti | technomagniaque/magnitude (fork de magnitudedev) | main |
 | cockpit-zfs | technomagniaque/cockpit-zfs | feat/permissions-avancees |
 | cockpit-file-sharing | technomagniaque/cockpit-file-sharing | feat/ksmbd |
 | cockpit-scheduler | technomagniaque/cockpit-scheduler (fork de 45Drives) | main |
@@ -34,6 +35,9 @@ que les paquets dont la branche source ou le PKGBUILD a changé.
 `opencode-mqtt` prend la place du paquet officiel `opencode` et compile un commit précis, écrit dans son PKGBUILD.
 
 `numa-place` et `cockpit-openscap` n'existent que dans le dépôt Debian.
+
+`magnitude-desktop-eti` remplace `magnitude-desktop` et `magnitude-bin` : moteur compris
+dans le paquet, mise à jour interne coupée (c'est pacman qui le met à jour).
 
 Le dépôt jumeau pour Debian 13 est
 [debian-repo](https://github.com/technomagniaque/debian-repo).
@@ -65,3 +69,16 @@ Le dépôt jumeau pour Debian 13 est
 Créer `pkgs/<nom>/PKGBUILD` avec les variables `url` (dépôt GitHub, sans
 `.git`) et `_branch` (branche suivie) : le script s'en sert pour savoir si la
 source a changé.
+
+### Paquets lourds
+
+Un fichier vide `pkgs/<nom>/.lourd` sort le paquet de l'action Build : l'action
+[Paquets lourds](.github/workflows/lourds.yml) le compile à part, chaque nuit,
+puis le signe et le publie. Son échec ou sa durée ne touchent pas les autres.
+
+### Essayer sans publier
+
+Pousser une branche `essai/<nom>` : l'action [Essai](.github/workflows/essai.yml)
+compile `pkgs/<nom>`, l'installe et le retire dans un Arch neuf, et dépose le
+paquet **non signé** en artefact (7 jours). Elle n'a ni clé de signature ni droit
+d'écriture : elle ne peut rien publier.

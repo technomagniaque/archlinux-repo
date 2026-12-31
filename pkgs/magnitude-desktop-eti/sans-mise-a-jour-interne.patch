@@ -1,0 +1,104 @@
+diff --git a/cli/src/server/serve-updates.ts b/cli/src/server/serve-updates.ts
+index 7ca5ab671..415a5529d 100644
+--- a/cli/src/server/serve-updates.ts
++++ b/cli/src/server/serve-updates.ts
+@@ -7,7 +7,7 @@ import type { UpdateOwner } from "@magnitudedev/release/hosted-update"
+ import { type ApplicationRuntime, type ApplicationProfile, PreparedUpdateStore, UpdatePreferences, type UnattendedHold, makeUnixProcessContinuation, acquireUpdateInstallationLease,
+   acquireApplicationMaintenance, nativeHostLayer, standaloneInstallationRoot, unixPrivateFilePermissions, windowsPrivateFilePermissions, recoverWindowsUpdateDirectory, nodeTerminalCommand, linuxInstallationLockHeldByOthers } from "@magnitudedev/daemon-management/desktop-native"
+ import { ApplicationUpdateSource, makeInstalledUpdatePreparation, makeApplicationUpdate,
+-  reconcilePreparedUpdate, unavailableApplicationUpdate, completeLinuxForegroundUpdate, prepareMacForegroundStartup,
++  reconcilePreparedUpdate, unavailableApplicationUpdate, PACMAN_UPDATES_MESSAGE, completeLinuxForegroundUpdate, prepareMacForegroundStartup,
+   startMacForegroundInstallation, recordStartupFailure, makeContainerApplicationUpdate, recordContainerUpgrade, containerImageVersions,
+   containerImage, containerUpdateNotice, completeStandaloneUpdate, nativeStandaloneCodeVerifier, readInstalledUpdateConfiguration,
+   type ApplicationUpdate } from "@magnitudedev/daemon-management/application-update"
+@@ -42,6 +42,7 @@ const preparation = (runtime: Extract<ApplicationRuntime, { _tag: "Installed" }>
+ 
+ /** Acquired by the headless owner after native admission, before it starts service work. */
+ export const initializeServeUpdates = (runtime: ApplicationRuntime, profile: ApplicationProfile, addon: string, owner: UpdateOwner) => Effect.gen(function* () {
++  if (process.platform === "linux") return unavailableApplicationUpdate("NotInThisBuild", PACMAN_UPDATES_MESSAGE)
+   if (runtime._tag === "Development") return unavailableApplicationUpdate("NotInThisBuild", "Application updates require an installed Magnitude application.")
+   const privateFiles = (process.platform === "win32" ? windowsPrivateFilePermissions(addon) : unixPrivateFilePermissions).pipe(Layer.provideMerge(BunContext.layer))
+   return yield* Effect.gen(function* () {
+diff --git a/desktop/src/main.ts b/desktop/src/main.ts
+index c243cfea1..b9827eeda 100644
+--- a/desktop/src/main.ts
++++ b/desktop/src/main.ts
+@@ -11,7 +11,7 @@ import { buildApplicationMenu, buildContextMenu } from "./application-menu"
+ import { buildTrayMenu, MODEL_STATUS_ITEM } from "./tray-menu"
+ import { loadMacTray } from "./tray-status"
+ import { initializeLoginStartup, makeLoginStartup, WINDOWS_APPLICATION_ID } from "./login-startup"
+-import { ApplicationUpdateFailed, ApplicationUpdateSource, makeApplicationUpdate, unavailableApplicationUpdate, readLinuxUpdateMetadata, makeUpdateIdentity, makeUpdateSchedule, makeLinuxUpdateSource, makeWindowsUpdateSource, hostedUpdateSource, startMacForegroundInstallation, macStartupUpdateOperation, MAC_INSTALL_PREPARED_UPDATE_ARG } from "@magnitudedev/daemon-management/application-update"
++import { ApplicationUpdateFailed, ApplicationUpdateSource, makeApplicationUpdate, unavailableApplicationUpdate, PACMAN_UPDATES_MESSAGE, readLinuxUpdateMetadata, makeUpdateIdentity, makeUpdateSchedule, makeLinuxUpdateSource, makeWindowsUpdateSource, hostedUpdateSource, startMacForegroundInstallation, macStartupUpdateOperation, MAC_INSTALL_PREPARED_UPDATE_ARG } from "@magnitudedev/daemon-management/application-update"
+ import { PreparedUpdateInstaller, reconcilePreparedUpdate, recordStartupFailure, installPreparedUpdate, UpdateHardwareSource, updateHardwareFromService, type UpdateInstallationIntent } from "@magnitudedev/daemon-management/application-update"
+ import { isNewerVersion } from "@magnitudedev/release"
+ import { LINUX_DESKTOP_EXECUTABLE_PATH } from "@magnitudedev/release/executables"
+@@ -227,7 +227,8 @@ const program = Effect.scoped(Effect.gen(function* () {
+   }) as typeof globalThis.fetch)
+   const updateConfiguration = yield* readUpdateConfiguration.pipe(Effect.option)
+   let startupFailure: Effect.Effect<void> = Effect.void
+-  const updates = Option.isNone(updateConfiguration) ? unavailableApplicationUpdate("SetupFailed", "Application update configuration is invalid.")
++  const updates = process.platform === "linux" ? unavailableApplicationUpdate("NotInThisBuild", PACMAN_UPDATES_MESSAGE)
++    : Option.isNone(updateConfiguration) ? unavailableApplicationUpdate("SetupFailed", "Application update configuration is invalid.")
+     : isolatedProfile && !updateConfiguration.value.acceptance ? unavailableApplicationUpdate("NotInThisBuild", "Application updates are available in the installed Magnitude app.")
+     : !app.isPackaged ? unavailableApplicationUpdate("NotInThisBuild", "Application update recovery is unavailable in this build.")
+     : macInstallationLease._tag === "ReadOnly" ? unavailableApplicationUpdate("NotInThisBuild", macReadOnlyUpdateMessage(macInstallationLease.reason))
+diff --git a/packages/acn/src/icn/layer.ts b/packages/acn/src/icn/layer.ts
+index 759fa45cc..135b16350 100644
+--- a/packages/acn/src/icn/layer.ts
++++ b/packages/acn/src/icn/layer.ts
+@@ -3,6 +3,7 @@ import { ProcessGroupController } from "@magnitudedev/utils/process-groups";
+ import { ProcessGroupControllerLive } from "@magnitudedev/utils/process-groups/native";
+ import { FetchHttpClient } from "@effect/platform";
+ import { ModelAssessmentsSnapshot } from "@magnitudedev/icn-protocol/schemas";
++import { existsSync } from "node:fs";
+ import { homedir } from "node:os";
+ import { dirname, join, resolve } from "node:path";
+ import { nativeWindowsJobOwnerLayer, nativeWindowsPrivatePipesLayer } from "@magnitudedev/utils/windows-native";
+@@ -101,6 +102,11 @@ const binarySource = (dataDir: string) => {
+       path: explicit,
+     };
+   }
++  // The pacman package ships the engine built with this service, so nothing is downloaded.
++  const packaged = join(dirname(process.execPath), "..", "inference", "installation.json");
++  if (process.platform === "linux" && existsSync(packaged)) {
++    return { _tag: "Installation" as const, path: packaged };
++  }
+   if (ACN_VERSION.includes("+dev.")) {
+     return {
+       _tag: "Installation" as const,
+diff --git a/packages/daemon-management/src/application-update/application-update.ts b/packages/daemon-management/src/application-update/application-update.ts
+index 53285f54e..50166f4c2 100644
+--- a/packages/daemon-management/src/application-update/application-update.ts
++++ b/packages/daemon-management/src/application-update/application-update.ts
+@@ -472,6 +472,9 @@ export const makeApplicationUpdate = (
+   })
+ })
+ 
++/** This build comes from the technomagniaque pacman repository: only pacman replaces it, and it never contacts magnitude.dev for updates. */
++export const PACMAN_UPDATES_MESSAGE = "This Magnitude is built by the technomagniaque pacman repository. Update it with pacman (sudo pacman -Syu)."
++
+ export const unavailableApplicationUpdate = (kind: ApplicationUpdateUnavailableKind, message: string): ApplicationUpdate => {
+   const state: ApplicationUpdateState = {
+     transfer: { _tag: "Unavailable", kind, message },
+diff --git a/packages/daemon-management/src/application-update/installed-preparation.ts b/packages/daemon-management/src/application-update/installed-preparation.ts
+index 77d8536e6..89a72d14c 100644
+--- a/packages/daemon-management/src/application-update/installed-preparation.ts
++++ b/packages/daemon-management/src/application-update/installed-preparation.ts
+@@ -3,7 +3,7 @@ import { releaseTargetOf, UpdateClientMetadata, type UpdateOwner } from "@magnit
+ import { makePreparedUpdateStore, PreparedUpdateStore } from "../desktop-native/prepared-update"
+ import { makeUpdatePreferences } from "../desktop-native/update-preferences"
+ import { nativeWindowsInstallerVerifier, WindowsInstallerVerifier } from "../desktop-native/windows-update-signature"
+-import { ApplicationUpdateFailed } from "./application-update"
++import { ApplicationUpdateFailed, PACMAN_UPDATES_MESSAGE } from "./application-update"
+ import { hostedUpdateSource } from "./hosted-update-source"
+ import { makeUpdateIdentity } from "./update-identity"
+ import { readLinuxUpdateMetadata } from "./update-metadata"
+@@ -23,7 +23,7 @@ export const makeInstalledUpdatePreparation = (options: {
+   readonly isolated: boolean
+   /** Who sends update requests: `serve` by hand or a finite CLI command (`headless`), or the service. */
+   readonly owner: UpdateOwner
+-}) => Effect.gen(function* () {
++}) => options.platform === "linux" ? Effect.fail(new ApplicationUpdateFailed({ message: PACMAN_UPDATES_MESSAGE })) : Effect.gen(function* () {
+   const configuration = yield* readInstalledUpdateConfiguration(options.resources)
+   const metadata = options.platform === "linux"
+     ? yield* readLinuxUpdateMetadata(options.resources, options.layout, options.version, options.osVersion, options.owner)
