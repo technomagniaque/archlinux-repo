@@ -1,0 +1,29 @@
+name: Essai
+
+# A push on the branch essai/<name> builds pkgs/<name> and publishes nothing.
+on:
+  push:
+    branches: ['essai/**']
+    paths: ['pkgs/**', 'scripts/**', '.github/workflows/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nom:
+    runs-on: ubuntu-latest
+    outputs:
+      paquet: ${{ steps.nom.outputs.paquet }}
+    steps:
+      - id: nom
+        run: echo "paquet=${GITHUB_REF_NAME#essai/}" >> "$GITHUB_OUTPUT"
+
+  essai:
+    needs: nom
+    uses: ./.github/workflows/fabriquer.yml
+    with:
+      paquet: ${{ needs.nom.outputs.paquet }}
