@@ -1,0 +1,64 @@
+name: Fabriquer un paquet
+
+# Builds one package of pkgs/ and keeps it, unsigned, as an artifact. Called by
+# essai.yml and lourds.yml. No secret, read-only token: it cannot publish.
+on:
+  workflow_call:
+    inputs:
+      paquet:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  fabriquer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      PAQUET: ${{ inputs.paquet }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Libérer le disque du serveur GitHub
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+              /opt/hostedtoolcache /usr/share/swift /usr/local/share/boost
+          df -h /; nproc; free -h
+
+      - name: Compiler
+        run: |
+          mkdir -p sortie
+          # memory and disk used on the server, every 10 s
+          ( while sleep 10; do
+                echo "$(date +%s) $(free -m | awk '/^Mem/ {print $3}') $(free -m | awk '/^Swap/ {print $3}') $(df -m --output=used / | tail -1)"
+            done > mesures.txt ) &
+          releve=$!
+          debut=$(date +%s)
+          code=0
+          docker run --rm -v "$PWD:/depot" -w /depot archlinux:base-devel \
+              bash -c 'pacman -Syu --noconfirm --needed git && exec ./scripts/build-one.sh "$1" /depot/sortie' _ "$PAQUET" || code=$?
+          kill "$releve"
+          {
+              echo "### ${PAQUET} : $(( ($(date +%s) - debut) / 60 )) min, code ${code}"
+              awk 'NR==1 {d=$4} {if($2>m)m=$2; if($3>s)s=$3; if($4>x)x=$4} END {
+                  printf "Mémoire max. %d Mo, échange max. %d Mo, disque ajouté max. %d Mo\n", m, s, x-d}' mesures.txt
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+
+      - name: Installer et retirer dans un Arch neuf
+        run: |
+          docker run --rm -v "$PWD:/depot" -w /depot archlinux:base ./scripts/essai-paquet.sh sortie
+          { echo '```'; cat sortie/sha256.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paquet-${{ inputs.paquet }}
+          path: sortie/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error

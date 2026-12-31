@@ -11,6 +11,11 @@
 #   SIGNING_KEY       armored private GPG key that signs packages and database
 #   FORCE=true        rebuild every package, changed or not
 #   ONLY="a b"        only consider these packages (names of pkgs/ directories)
+#   PREBUILT=DIR      build nothing: sign and publish the packages that
+#                     build-one.sh left in DIR/<name>/ (see lourds.yml)
+#
+# A package whose directory holds a file .lourd is too long to build here: it is
+# skipped, and lourds.yml builds it apart, so it cannot delay or break the others.
 #
 set -euo pipefail
 
@@ -21,6 +26,7 @@ OUT="${ROOT}/out"          # the repository: database, packages, signatures
 BUILD=/tmp/build           # one directory per package being built
 FORCE=${FORCE:-false}
 ONLY=${ONLY:-}
+PREBUILT=${PREBUILT:-}
 GH=(gh --repo "${GITHUB_REPOSITORY}")
 
 mkdir -p "${OUT}" "${BUILD}"
@@ -62,6 +68,25 @@ failed=()
 for dir in "${ROOT}"/pkgs/*/; do
     name=$(basename "${dir}")
     if [ -n "${ONLY}" ] && [[ " ${ONLY} " != *" ${name} "* ]]; then
+        continue
+    fi
+
+    if [ -n "${PREBUILT}" ]; then
+        [ -f "${PREBUILT}/${name}/state.txt" ] || continue
+        echo "${name}: signing the package built apart"
+        chown -R builder: "${PREBUILT}/${name}"
+        for pkg in "${PREBUILT}/${name}"/*.pkg.tar.zst; do
+            as_builder gpg --batch --yes --local-user "${KEYID}" --detach-sign "${pkg}"
+            mv "${pkg}" "${pkg}.sig" "${OUT}/"
+            built+=("$(basename "${pkg}")")
+        done
+        awk -v n="${name}" '$1 != n' "${OUT}/state.txt" > "${OUT}/state.new"
+        cat "${PREBUILT}/${name}/state.txt" >> "${OUT}/state.new"
+        mv "${OUT}/state.new" "${OUT}/state.txt"
+        continue
+    fi
+    if [ -e "${dir}.lourd" ]; then
+        echo "${name}: built apart (lourds.yml)"
         continue
     fi
 

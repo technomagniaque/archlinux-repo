@@ -1,0 +1,129 @@
+# Maintainer: technomagniaque <technomagniaque@gmail.com>
+#
+# Magnitude, built entirely from the technomagniaque fork: the desktop app, the
+# service, the CLI and the Rust inference engine (CPU, CUDA, Vulkan).
+# Differences from the official magnitude-desktop package:
+#   - the engine is in the package; the official one downloads it at first start;
+#   - the internal updater is off (it would install the official package), and
+#     with it the update requests to magnitude.dev, which carry an installation
+#     identifier and the hardware summary: see sans-mise-a-jour-interne.patch;
+#   - the password-free polkit action of that updater is not shipped.
+# The files stay in /usr/lib/magnitude-desktop: the program has this path built in.
+pkgname=magnitude-technomagniaque
+_repo=magnitude
+_branch=main
+_bun=1.4.2
+pkgver=0
+pkgrel=1
+pkgdesc="Discover and run local models (built from the technomagniaque fork, internal updater off)"
+arch=('x86_64')
+url="https://github.com/technomagniaque/${_repo}"
+license=('Apache-2.0')
+depends=('alsa-lib' 'at-spi2-core' 'bash' 'cairo' 'dbus' 'expat' 'glib2' 'glibc' 'gtk3'
+         'hicolor-icon-theme' 'libarchive' 'libcups' 'libgcc' 'libnotify' 'libsecret'
+         'libstdc++' 'libx11' 'libxcb' 'libxcomposite' 'libxdamage' 'libxext' 'libxfixes'
+         'libxkbcommon' 'libxrandr' 'mesa' 'nspr' 'nss' 'pango' 'polkit' 'systemd-libs'
+         'util-linux' 'xdg-utils')
+optdepends=('nvidia-utils: CUDA acceleration on NVIDIA GPUs (RTX 30 series and newer)'
+            'vulkan-icd-loader: Vulkan acceleration on other GPUs')
+makedepends=('git' 'rustup' 'nodejs-lts-krypton' 'npm' 'cmake' 'clang' 'lld' 'python')
+provides=('magnitude-desktop')
+conflicts=('magnitude-desktop')
+# Bun appends the program to its executables: strip would destroy them. The
+# release flags are the project's own.
+options=('!strip' '!debug' '!lto' '!buildflags')
+install="${pkgname}.install"
+source=("${_repo}::git+${url}.git#branch=${_branch}"
+        "bun-${_bun}.zip::https://github.com/oven-sh/bun/releases/download/bun-v${_bun}/bun-linux-x64-baseline.zip"
+        'fabriquer.ts'
+        'sans-mise-a-jour-interne.patch')
+noextract=("bun-${_bun}.zip")
+sha256sums=('SKIP'
+            'c678040f14fe0440eb839d37cbd0ce4c051a32da72806ac97de6a6aab6bf728f'
+            '70cae513da0ffcb6e640131ae4ab0f9a9a9cab72dcbc45e16687dab413ce3b34'
+            '455cd6358e84bd574d36e3318e8da82602e3f18acc9f24318741f20d510774cd')
+
+_environnement() {
+    # every cache of the build stays in $srcdir
+    export HOME="${srcdir}/home" CARGO_HOME="${srcdir}/cargo" RUSTUP_HOME="${srcdir}/rustup"
+    export PATH="${srcdir}/bun:${PATH}"
+    unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS
+    mkdir -p "${HOME}"
+}
+
+pkgver() {
+    cd "${_repo}"
+    printf "%s.r%s.g%s" "$(node -p "require('./packages/launcher/package.json').version")" \
+        "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+    mkdir -p bun
+    bsdtar -xf "bun-${_bun}.zip" -C bun --strip-components=1
+    chmod 755 bun/bun
+    ln -sf bun bun/bunx
+    _environnement
+    cd "${_repo}"
+    patch -Np1 -i "${srcdir}/sans-mise-a-jour-interne.patch"
+    cp "${srcdir}/fabriquer.ts" packages/release/scripts/build/fabriquer.ts
+    bun install --frozen-lockfile
+}
+
+build() {
+    _environnement
+    cd "${_repo}"
+    rustup toolchain install    # the version of rust-toolchain.toml
+    bun run packages/version/scripts/generate-version.ts
+
+    # headers of the catalog's models, read from Hugging Face (no weights)
+    bun run icn:catalog:build-bundle
+    rm -rf inference/target/debug
+
+    bun packages/release/scripts/build/fabriquer.ts moteur "${srcdir}/sortie"
+    rm -rf inference/target/release-linux-x64-gnu
+    bun packages/release/scripts/build/fabriquer.ts application "${srcdir}/sortie"
+
+    # The scriptlets are a copy of the project's: stop when it changes them.
+    cmp "${srcdir}/sortie/magnitude.install" "${startdir}/${install}"
+}
+
+package() {
+    local lib="${pkgdir}/usr/lib/magnitude-desktop"
+    local linux="${srcdir}/${_repo}/packages/release/resources/linux"
+    install -d "${pkgdir}/usr/lib" "${pkgdir}/usr/bin"
+    cp -a "${srcdir}/sortie/application" "${lib}"
+    cp -a "${srcdir}/sortie/inference" "${lib}/inference"
+    find "${lib}" -type d -exec chmod 0755 {} +
+    find "${lib}" -type f -exec chmod go-w {} +
+    chmod 755 "${lib}/launch"
+    chmod 644 "${lib}/inference/installation.json"
+    chmod 4755 "${lib}/chrome-sandbox"
+    ln -s ../lib/magnitude-desktop/launch "${pkgdir}/usr/bin/magnitude-desktop"
+    ln -s ../lib/magnitude-desktop/resources/magnitude "${pkgdir}/usr/bin/magnitude"
+
+    install -Dm644 /dev/stdin "${pkgdir}/usr/share/applications/magnitude-desktop.desktop" <<'EOF'
+[Desktop Entry]
+Name=Magnitude
+Comment=Discover and run local models
+Exec=magnitude-desktop
+Icon=magnitude-desktop
+Type=Application
+Terminal=false
+StartupNotify=true
+StartupWMClass=magnitude-desktop
+Categories=Development;
+EOF
+    install -Dm644 "${srcdir}/${_repo}/assets/brand/application-icon.png" \
+        "${pkgdir}/usr/share/icons/hicolor/256x256/apps/magnitude-desktop.png"
+
+    # refuses to change the package while Magnitude runs
+    install -d "${pkgdir}/usr/share/libalpm/hooks" "${pkgdir}/usr/share/libalpm/scripts"
+    sed "s/^Target = magnitude-desktop$/Target = ${pkgname}/" "${linux}/zz-magnitude-desktop.hook" \
+        > "${pkgdir}/usr/share/libalpm/hooks/zz-magnitude-desktop.hook"
+    grep -qx "Target = ${pkgname}" "${pkgdir}/usr/share/libalpm/hooks/zz-magnitude-desktop.hook"
+    { printf '#!/bin/sh\nset -eu\n'; cat "${linux}/installation-begin.sh"; } \
+        > "${pkgdir}/usr/share/libalpm/scripts/magnitude-desktop-installation-begin"
+    chmod 755 "${pkgdir}/usr/share/libalpm/scripts/magnitude-desktop-installation-begin"
+
+    install -Dm644 "${srcdir}/${_repo}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
