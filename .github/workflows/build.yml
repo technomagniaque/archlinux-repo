@@ -19,6 +19,10 @@ on:
         description: "Seulement ces paquets (noms séparés par des espaces, vide = tous)"
         type: string
         default: ""
+      reconstruire:
+        description: "Réparer la base à partir des paquets déjà publiés, sans rien compiler"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['pkgs/**', 'scripts/**', '.github/workflows/build.yml']
@@ -72,6 +76,7 @@ jobs:
           SIGNING_KEY: ${{ secrets.ARCH_SIGNING_KEY }}
           FORCE: ${{ inputs.force }}
           ONLY: ${{ inputs.only }}
+          RECONSTRUIRE: ${{ inputs.reconstruire }}
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           ./scripts/build-repo.sh

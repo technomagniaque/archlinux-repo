@@ -76,6 +76,13 @@ Un fichier vide `pkgs/<nom>/.lourd` sort le paquet de l'action Build : l'action
 [Paquets lourds](.github/workflows/lourds.yml) le compile à part, chaque nuit,
 puis le signe et le publie. Son échec ou sa durée ne touchent pas les autres.
 
+### Si la base manque ou est abîmée
+
+Le script s'arrête sans rien envoyer ni effacer. Lancer alors l'action
+[Build](.github/workflows/build.yml) à la main avec « Réparer la base » : elle
+vérifie la signature de tous les paquets publiés et refait la base avec la
+version la plus récente de chacun, sans rien compiler ni retirer.
+
 ### Essayer sans publier
 
 Pousser une branche `essai/<nom>` : l'action [Essai](.github/workflows/essai.yml)
