@@ -1,0 +1,80 @@
+# Maintainer: technomagniaque <https://github.com/technomagniaque>
+# OpenCode with the MQTT agent of the fork. Test build: takes the place of the official package.
+
+pkgname=opencode-mqtt-eti
+_base=2.7.0
+_build=1
+pkgver=$_base.mqtt$_build
+pkgrel=1
+# The repository watches this branch; the commit below is what gets built.
+_branch=feat/mqtt-agent
+_commit=acfb56799457c8abc682991ece29e0d7b06773ec
+_bun=1.4.4
+pkgdesc='The open source coding agent, with an MQTT listener (test build of a fork)'
+arch=('x86_64')
+url='https://github.com/technomagniaque/opencode'
+license=('MIT')
+depends=('glibc' 'curl' 'icu' 'ripgrep' 'tar')
+makedepends=('git')
+optdepends=(
+  'wl-clipboard: clipboard support on Wayland'
+  'xclip: clipboard support on X11'
+)
+provides=("opencode=$_base")
+conflicts=('opencode' 'opencode-mqtt')
+# The first name of this package.
+replaces=('opencode-mqtt')
+# Stripping breaks the Bun executable.
+options=('!strip' '!debug' '!lto')
+# The runtime is pinned: Bun embeds the one that runs the build. The baseline one needs no AVX2.
+source=(
+  "opencode::git+$url.git#commit=$_commit"
+  "bun-$_bun-linux-x64-baseline.zip::https://github.com/oven-sh/bun/releases/download/bun-v$_bun/bun-linux-x64-baseline.zip"
+  'no-self-update.patch'
+)
+sha256sums=('SKIP'
+            'e0446eb55995772eb9894bebae9a6be368d985a8b9271ee124486f9946eedd76'
+            'af94a6e6dda01a8b6b558091973bc16c8c48fabeaa2a230bc9bc0b421e173d4f')
+
+_env() {
+  export PATH="$srcdir/bun-linux-x64-baseline:$PATH"
+  export BUN_INSTALL_CACHE_DIR="$srcdir/bun-cache"
+  export CI=1 HUSKY=0
+}
+
+# The only step that needs the network: dependencies come from bun.lock, with their hashes.
+prepare() {
+  _env
+  cd opencode
+  patch -Np1 -i ../no-self-update.patch
+  bun install --frozen-lockfile --ignore-scripts
+  # Compiling for "baseline" makes Bun download its own runtime again, unless its cache holds it.
+  install -m755 "$srcdir/bun-linux-x64-baseline/bun" "$BUN_INSTALL_CACHE_DIR/bun-linux-x64-baseline-v$_bun"
+}
+
+build() {
+  _env
+  cd opencode/packages/cli
+  # Its own channel: separate port, database and background service from an official OpenCode.
+  OPENCODE_CHANNEL=mqtt OPENCODE_VERSION=$_base-mqtt.$_build \
+    bun run ./script/build.ts --single --baseline --skip-install --skip-web-ui --skip-ripgrep
+}
+
+check() {
+  cd opencode/packages/cli
+  HOME=$(mktemp -d) dist/cli-linux-x64-baseline/bin/opencode --version | grep -F "$_base-mqtt.$_build"
+}
+
+package() {
+  cd opencode
+  install -Dm755 -t "$pkgdir/usr/bin" packages/cli/dist/cli-linux-x64-baseline/bin/opencode
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE
+
+  export HOME=$(mktemp -d)
+  "$pkgdir/usr/bin/opencode" --completions bash \
+    | install -Dm644 /dev/stdin "$pkgdir/usr/share/bash-completion/completions/opencode"
+  "$pkgdir/usr/bin/opencode" --completions fish \
+    | install -Dm644 /dev/stdin "$pkgdir/usr/share/fish/vendor_completions.d/opencode.fish"
+  "$pkgdir/usr/bin/opencode" --completions zsh \
+    | install -Dm644 /dev/stdin "$pkgdir/usr/share/zsh/site-functions/_opencode"
+}
