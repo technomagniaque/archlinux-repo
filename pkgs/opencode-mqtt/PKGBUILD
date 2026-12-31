@@ -5,16 +5,16 @@ pkgname=opencode-mqtt
 _base=2.7.0
 _build=1
 pkgver=$_base.mqtt$_build
-pkgrel=2
+pkgrel=3
 # The repository watches this branch; the commit below is what gets built.
 _branch=feat/mqtt-agent
-_commit=acfb56799457c8abc682991ece29e0d7b06773ec
+_commit=740315ebb8d37c2a6782bb69abae196748159af3
 _bun=1.4.4
 pkgdesc='The open source coding agent, with an MQTT listener (test build of a fork)'
 arch=('x86_64')
 url='https://github.com/technomagniaque/opencode-mqtt'
 license=('MIT')
-depends=('glibc' 'curl' 'icu' 'ripgrep' 'tar')
+depends=('glibc' 'curl' 'hicolor-icon-theme' 'icu' 'ripgrep' 'tar')
 makedepends=('git')
 optdepends=(
   'wl-clipboard: clipboard support on Wayland'
@@ -67,6 +67,11 @@ package() {
   cd opencode
   install -Dm755 -t "$pkgdir/usr/bin" packages/cli/dist/cli-linux-x64-baseline/bin/opencode
   install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE
+
+  install -Dm644 -t "$pkgdir/usr/share/applications" packages/cli/linux/opencode-mqtt.desktop
+  local icons=packages/ui/src/assets/favicon hicolor="$pkgdir/usr/share/icons/hicolor"
+  install -Dm644 $icons/favicon-v3.svg "$hicolor/scalable/apps/$pkgname.svg"
+  install -Dm644 $icons/web-app-manifest-512x512.png "$hicolor/512x512/apps/$pkgname.png"
 
   export HOME=$(mktemp -d)
   "$pkgdir/usr/bin/opencode" --completions bash \
