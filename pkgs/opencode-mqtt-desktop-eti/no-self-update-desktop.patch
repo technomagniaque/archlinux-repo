@@ -1,0 +1,98 @@
+--- a/packages/desktop/features/updater/src/host.rs
++++ b/packages/desktop/features/updater/src/host.rs
+@@ -259,16 +259,10 @@
+ }
+ 
+ fn eval_host_gate(decision: Decision) -> HostGate {
+-    if !decision.allowed() || decision == Decision::OptedIn {
++    if !decision.allowed() {
+         return HostGate::Policy(decision);
+     }
+-    if config::env_autoupdate_disabled() {
+-        return HostGate::EnvDisabled;
+-    }
+-    if config::is_nix_install() {
+-        return HostGate::PackageManaged;
+-    }
+-    HostGate::Policy(decision)
++    HostGate::PackageManaged
+ }
+ 
+ fn host_gate() -> HostGate {
+@@ -361,7 +355,7 @@
+         HostGate::Policy(Decision::ScratchRootSuppressed) => {
+             "scratch root (RUNE_DIRS_ROOT); set OPENCODE_RUNE_ALLOW_HARNESS_UPDATES=1 or debug OPENCODE_RUNE_UPDATE_FEED to opt in"
+         }
+-        HostGate::PackageManaged => "package-managed install (Nix)",
++        HostGate::PackageManaged => "package-managed install",
+         HostGate::EnvDisabled => "disabled via OPENCODE_DISABLE_AUTOUPDATE",
+         HostGate::Policy(_) => return,
+     };
+--- a/packages/desktop/plugins/updater/init.js
++++ b/packages/desktop/plugins/updater/init.js
+@@ -224,21 +224,11 @@
+     const previousTag = typeof previous.tag === "string" && previous.tag.trim() !== "" ? previous.tag.trim() : null;
+     const notesEnabled = boolPref(releaseNotes.Get(), true);
+     if (currentVersion && previousVersion !== currentVersion) {
+-        if (!previousVersion || !notesEnabled || App.Channel === "dev" || getWhatsNew().isDevVersion(currentVersion)) {
+-            const next = { version: currentVersion };
+-            if (typeof previousTag === "string" && previousTag !== "") {
+-                next.tag = previousTag;
+-            }
+-            seen.Set(next);
+-        } else {
+-            getRuntime().startWhatsNew({
+-                version: currentVersion,
+-                previousVersion,
+-                previousTag,
+-                enabled: notesEnabled,
+-                channel: App.Channel,
+-            });
+-        }
++        const next = { version: currentVersion };
++        if (typeof previousTag === "string" && previousTag !== "") {
++            next.tag = previousTag;
++        }
++        seen.Set(next);
+     }
+ 
+     // Turning release notes off while the notes load means they never open.
+--- a/packages/desktop/plugins/updater/whatsnew.js
++++ b/packages/desktop/plugins/updater/whatsnew.js
+@@ -34,13 +34,7 @@
+     if (!version || previousVersion === version) {
+         return [DONE, []];
+     }
+-    if (!previousVersion || !input.enabled || input.channel === "dev" || whatsnew.isDevVersion(version)) {
+-        return [DONE, [{ type: "mark-seen", version, tag: previousTag }]];
+-    }
+-    return [
+-        { status: "loading", version, previousTag },
+-        [{ type: "load", previousVersion, previousTag, version, timeout: whatsnew.TIMEOUT }],
+-    ];
++    return [DONE, [{ type: "mark-seen", version, tag: previousTag }]];
+ };
+ 
+ whatsnew.transition = function (state, event) {
+--- a/packages/desktop/crates/browser-pane/src/sidecar.rs
++++ b/packages/desktop/crates/browser-pane/src/sidecar.rs
+@@ -34,6 +34,9 @@
+     /// and shows its progress. A source with no engine for this build is `NotPublished` before
+     /// the first link is clicked, and is read again every hour.
+     pub fn fetch_in_background(&self) {
++        // Packaged build: never contact opencode.ai or prefetch CEF at startup (only on first browser tab use).
++        return;
++        #[allow(unreachable_code)]
+         if self.status() != EngineStatus::Unchecked || !crate::source::configured() {
+             return;
+         }
+@@ -209,6 +212,9 @@
+     /// downloads beside it, quietly, for its next start. Once a run; before that page, a launch
+     /// that found its engine installed asked the source nothing.
+     pub(crate) fn check_for_update_once(&mut self) {
++        // Packaged build: disable background engine update checks.
++        return;
++        #[allow(unreachable_code)]
+         let has_tabs = !self.tabs.is_empty();
+         if !self.update_check.is_pending() || !has_tabs {
+             return;
