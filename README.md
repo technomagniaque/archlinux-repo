@@ -26,7 +26,7 @@ que les paquets dont la branche source ou le PKGBUILD a changé.
 | cockpit-zfs | technomagniaque/cockpit-zfs | feat/permissions-avancees |
 | cockpit-file-sharing | technomagniaque/cockpit-file-sharing | feat/ksmbd |
 | cockpit-scheduler | technomagniaque/cockpit-scheduler (fork de 45Drives) | main |
-| opencode-mqtt | technomagniaque/opencode (paquet d'essai) | feat/mqtt-agent |
+| opencode-mqtt | technomagniaque/opencode-mqtt (paquet d'essai) | feat/mqtt-agent |
 
 `cockpit-sensors` et `cockpit-sensors-git` sont en conflit : un seul à la fois.
 `cockpit-zfs` a besoin de `zfs-utils`, absent des dépôts officiels d'Arch (dépôt CachyOS ou archzfs).
