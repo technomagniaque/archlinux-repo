@@ -1,5 +1,6 @@
-# Maintainer: Carl Smedstad <carsme@archlinux.org>
-# Maintainer: Sven-Hendrik Haase <svenstaro@archlinux.org>
+# Maintainer: technomagniaque <https://github.com/technomagniaque>
+# Contributor: Carl Smedstad <carsme@archlinux.org>
+# Contributor: Sven-Hendrik Haase <svenstaro@archlinux.org>
 #
 # Adapted from the official Arch Linux / CachyOS `opencode` (split `opencode-desktop`)
 # recipe for the `technomagniaque/opencode-mqtt` fork.
@@ -9,8 +10,8 @@
 #      the split `opencode` + `opencode-desktop` pkgbase; `provides` / `conflicts` set to
 #      `opencode-desktop` and exact dependency `opencode-mqtt=$pkgver` added in `package()`
 #      so `makepkg --syncdeps` succeeds without `opencode-mqtt` in official Arch repos.
-#   2. Built from fork `technomagniaque/opencode-mqtt` (`feat/mqtt-agent`, commit
-#      `740315ebb8`), version `2.7.0-mqtt.1` (`pkgver=2.7.0.mqtt1`), matching `opencode-mqtt`.
+#   2. Built from fork `technomagniaque/opencode-mqtt` (`feat/desktop-mqtt-menus`, commit
+#      `c92aa5ce82`), version `2.7.0-mqtt.1` (`pkgver=2.7.0.mqtt1`), matching `opencode-mqtt`.
 #   3. Compiled with `OPENCODE_RUNE_SERVICE_FILE=service-mqtt.json` so the Desktop shares
 #      the `mqtt` channel service (`service-mqtt.json`, port 21752) and `~/.config/opencode`.
 #   4. NO `/usr/share/opencode/opencode-cli` symlink and NO `opencode-cli.version`:
@@ -26,15 +27,17 @@
 #      and `desktop-file-utils` added for `desktop-file-validate` in `check()`.
 #   8. Visible launcher name set to "OpenCode Desktop" (`ai.opencode.desktop.desktop` and
 #      `ai.opencode.desktop` icon, distinct from `opencode-mqtt` CLI).
+#   9. Includes the MQTT desktop menus (`packages/desktop/plugins/mqtt`) embedded in the
+#      binary via `embed-plugins`.
 
 pkgname=opencode-mqtt-desktop-eti
 _base=2.7.0
 _build=1
 pkgver=$_base.mqtt$_build
-pkgrel=1
+pkgrel=2
 _cli_ver=$_base-mqtt.$_build
-_branch=feat/mqtt-agent
-_commit=740315ebb8d37c2a6782bb69abae196748159af3
+_branch=feat/desktop-mqtt-menus
+_commit=c92aa5ce8227d8e3ba40a180496507eb8e2ad651
 pkgdesc='The open source coding agent (desktop app, MQTT fork, x86-64-v3)'
 arch=('x86_64')
 url='https://github.com/technomagniaque/opencode-mqtt'
