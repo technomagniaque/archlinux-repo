@@ -33,7 +33,9 @@ case "$1 $2" in
             case "$jq" in *digest*) echo "$(basename "$f") uploaded sha256:$(sha256sum < "$f" | cut -d' ' -f1)" ;; *) basename "$f" ;; esac
         done ;;
     "release create") mkdir "$REL" ;;
-    "release download") n=0
+    "release download")
+        [ -e "$T/dl-down" ] && { echo "HTTP 500" >&2; exit 1; }
+        n=0
         for p in "${pats[@]}"; do for f in "$REL"/$p; do [ -e "$f" ] && cp "$f" "$dir/" && n=1; done; done
         [ $n = 1 ] || { echo "no assets match" >&2; exit 1; } ;;
     "release upload") shift 3
@@ -70,11 +72,12 @@ run() { # VAR=value...
     (cd "$T/work" && env -u GNUPGHOME PATH="$T/bin:$PATH" GITHUB_REPOSITORY=o/r SIGNING_KEY="$SIGNING_KEY" RETRY_DELAY=0 "$@" \
         bash scripts/build-repo.sh) > "$T/log" 2>&1
 }
-snapshot() { (cd "$REL" && sha256sum ./*); }
-listed() { tar -xOzf "$REL/technomagniaque.db.tar.gz" --wildcards '*/desc' 2>/dev/null | awk '/^%FILENAME%$/ { getline; print }' | sort | xargs; }
+snapshot() { (cd "$REL" && compgen -G './*' >/dev/null && sha256sum ./* || true); }
+listed() { local r=${1:-technomagniaque}; tar -xOzf "$REL/$r.db.tar.gz" --wildcards '*/desc' 2>/dev/null | awk '/^%FILENAME%$/ { getline; print }' | sort | xargs; }
 sound() { # every index file is signed, and every listed package is there with its signature
-    local f; for f in db files db.tar.gz files.tar.gz; do gpg --batch --verify "$REL/technomagniaque.$f.sig" "$REL/technomagniaque.$f" 2>/dev/null || return 1; done
-    for f in $(listed); do gpg --batch --verify "$REL/$f.sig" "$REL/$f" 2>/dev/null || return 1; done
+    local r=${1:-technomagniaque} f
+    for f in db files db.tar.gz files.tar.gz; do gpg --batch --verify "$REL/$r.$f.sig" "$REL/$r.$f" 2>/dev/null || return 1; done
+    for f in $(listed "$r"); do gpg --batch --verify "$REL/$f.sig" "$REL/$f" 2>/dev/null || return 1; done
 }
 check() { if eval "$2"; then echo "OK  $1"; else echo "KO  $1"; tail -5 "$T/log" | sed 's/^/      /'; ko=1; fi; }
 P=1-any.pkg.tar.zst; ALL="alpha-1-$P beta-1-$P gamma-1-$P"
@@ -83,7 +86,7 @@ refused() { [ "$rc" != 0 ] && [ "$before" = "$(snapshot)" ] && ! grep -qE "relea
 
 run; rc=$?; check "first run: release created, three packages" '[ $rc = 0 ] && [ "$(listed)" = "$ALL" ] && sound'
 cp -r "$REL" "$T/good"
-run; rc=$?; check "nothing changed: index untouched" '[ $rc = 0 ] && cmp "$REL/technomagniaque.db" "$T/good/technomagniaque.db" && sound'
+run; rc=$?; check "nothing changed: index untouched and no uploads" '[ $rc = 0 ] && cmp "$REL/technomagniaque.db" "$T/good/technomagniaque.db" && ! grep -q "release upload" "$T/calls" && sound'
 
 recipe beta 2; run; rc=$?
 check "update: only the replaced version goes away" '[ $rc = 0 ] && [ "$(listed)" = "${ALL/beta-1-1/beta-1-2}" ] && sound && [ ! -e "$REL/beta-1-$P" ] && [ $(grep -c "release delete-asset" "$T/calls") = 2 ]'
@@ -96,6 +99,9 @@ done
 good; recipe beta 2; rm "$REL/state.txt"; before=$(snapshot); run; rc=$?; check "(a) state.txt missing: same" refused
 good; recipe beta 2; echo broken > "$REL/technomagniaque.db.tar.gz"; before=$(snapshot); run; rc=$?; check "(a) unreadable index: same" refused
 good; recipe beta 2; rm "$REL/alpha-1-$P"; before=$(snapshot); run; rc=$?; check "(a) listed package missing: same" refused
+good; recipe beta 2; rm "$REL/alpha-1-$P.sig"; before=$(snapshot); run; rc=$?; check "(a) listed package signature missing: same" refused
+good; recipe beta 2; before=$(snapshot); touch "$T/dl-down"; run; rc=$?; rm "$T/dl-down"
+check "(a) download fails (HTTP 500): same" refused
 good; recipe beta 2; before=$(snapshot); touch "$T/view-down"; run; rc=$?; rm "$T/view-down"
 check "(a) GitHub does not answer: same" refused
 
@@ -106,6 +112,8 @@ check "(b) index rebuilt, newest version of each, no package removed" '[ $rc = 0
 recipe beta 2; run; rc=$?; check "(b) the next ordinary run works" '[ $rc = 0 ] && sound && [ "$(listed)" = "${ALL/beta-1-1/beta-1-2}" ]'
 good; rm "$REL"/technomagniaque.db*; echo x >> "$REL/alpha-1-$P"; before=$(snapshot); run RECONSTRUIRE=true; rc=$?
 check "(b) a package with a bad signature: stops, sends nothing" refused
+rm -rf "$REL"; mkdir "$REL"; before=$(snapshot); run RECONSTRUIRE=true; rc=$?
+check "(b) RECONSTRUIRE on empty release: stops, sends nothing" refused
 
 # (c) uploads are retried, then checked
 good; recipe beta 2; echo "technomagniaque.db.tar.gz 2" > "$T/fail"; run; rc=$?
@@ -118,4 +126,19 @@ run RECONSTRUIRE=true; rc=$?; check "(c) and RECONSTRUIRE repairs it" '[ $rc = 0
 # (d) a package that the index does not know is left alone
 good; recipe beta 2; cp "$REL/alpha-1-$P" "$REL/stranger-1-$P"; run; rc=$?
 check "(d) unknown package kept" '[ $rc = 0 ] && [ -e "$REL/stranger-1-$P" ] && [ ! -e "$REL/beta-1-$P" ] && sound'
+
+# (e) explicit retirement of a removed/renamed package
+good; before=$(snapshot); run RETIRER=alpha; rc=$?
+check "(e) RETIRER refuses a package still in pkgs/" refused
+good; mv "$T/work/pkgs/alpha" "$T/alpha-bak"
+echo "technomagniaque.db.tar.gz 999" > "$T/fail"; run RETIRER=alpha; rc=$?; rm "$T/fail"
+check "(e) RETIRER with GitHub down on index: retired asset kept" '[ $rc != 0 ] && [ -e "$REL/alpha-1-$P" ] && ! grep -q "release delete-asset" "$T/calls"'
+good; run RETIRER=alpha; rc=$?
+check "(e) RETIRER removes package from db, state.txt and release" '[ $rc = 0 ] && [ "$(listed)" = "beta-1-$P gamma-1-$P" ] && [ ! -e "$REL/alpha-1-$P" ] && [ ! -e "$REL/alpha-1-$P.sig" ] && ! grep -q "^alpha " "$REL/state.txt" && sound'
+mv "$T/alpha-bak" "$T/work/pkgs/alpha"
+
+# (f) custom REPO_NAME and TAG (e.g. technomagniaque-v3 / repo-v3)
+rm -rf "$REL"
+run REPO_NAME=technomagniaque-v3 TAG=repo-v3; rc=$?
+check "(f) custom REPO_NAME and TAG work" '[ $rc = 0 ] && [ "$(listed technomagniaque-v3)" = "$ALL" ] && [ -e "$REL/technomagniaque-v3.asc" ] && sound technomagniaque-v3'
 exit $ko

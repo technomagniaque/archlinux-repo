@@ -15,6 +15,10 @@
 #                     build-one.sh left in DIR/<name>/ (see lourds.yml)
 #   RECONSTRUIRE=true build nothing: make the database again from the packages
 #                     of the release, after checking all their signatures
+#   RETIRER="a b"     remove these retired package names from the database,
+#                     state.txt and the release (refuses if pkgs/<name> exists)
+#   REPO_NAME         pacman repository name (default: technomagniaque)
+#   TAG               GitHub release tag (default: repo)
 #
 # The database is never started again from nothing: if the release exists but its
 # database is missing, unreadable or badly signed, the script stops before sending
@@ -25,9 +29,10 @@
 # skipped, and lourds.yml builds it apart, so it cannot delay or break the others.
 #
 set -euo pipefail
+export LC_ALL=C
 
-REPO_NAME=technomagniaque
-TAG=repo
+REPO_NAME=${REPO_NAME:-technomagniaque}
+TAG=${TAG:-repo}
 ROOT=$(pwd)
 OUT="${ROOT}/out"          # the repository: database, packages, signatures
 BUILD=/tmp/build           # one directory per package being built
@@ -35,6 +40,7 @@ FORCE=${FORCE:-false}
 ONLY=${ONLY:-}
 PREBUILT=${PREBUILT:-}
 RECONSTRUIRE=${RECONSTRUIRE:-false}
+RETIRER=${RETIRER:-}
 RETRY_DELAY=${RETRY_DELAY:-10}   # seconds, multiplied by the number of the attempt
 GH=(gh --repo "${GITHUB_REPOSITORY}")
 INDEX=("${REPO_NAME}".{db,files}.tar.gz{,.sig})
@@ -61,6 +67,7 @@ retry() {
 
 assets() { retry "${GH[@]}" release view "${TAG}" --json assets --jq '.assets[].name'; }
 listed() { tar -xOzf "$1" --wildcards '*/desc' | awk '/^%FILENAME%$/ { getline; print }'; }
+listed_names() { tar -xOzf "$1" --wildcards '*/desc' | awk '/^%NAME%$/ { getline; print }'; }
 signed() { as_builder gpg --batch --quiet --verify "$1.sig" "$1" 2>/dev/null; }
 
 # every file given must be in the release, whole: same SHA-256 as the local one
@@ -89,6 +96,14 @@ KEYID=$(as_builder gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr
 as_builder gpg --batch --armor --export "${KEYID}" > "${OUT}/${REPO_NAME}.asc"
 echo "Signing key: ${KEYID}"
 
+# --- validate RETIRER before touching anything
+if [ -n "${RETIRER}" ]; then
+    [ "${RECONSTRUIRE}" != true ] || die "RETIRER and RECONSTRUIRE cannot be combined"
+    for rname in ${RETIRER}; do
+        [ ! -d "${ROOT}/pkgs/${rname}" ] || die "cannot retire ${rname}: pkgs/${rname} still exists"
+    done
+fi
+
 # --- current repository: database and build state (none on the first run)
 if ! answer=$("${GH[@]}" release view "${TAG}" 2>&1 >/dev/null); then
     [[ "${answer}" == *"not found"* ]] || die "GitHub does not answer: ${answer}"
@@ -97,10 +112,13 @@ if ! answer=$("${GH[@]}" release view "${TAG}" 2>&1 >/dev/null); then
 fi
 present=$(assets) || die "cannot list the release"
 built=()
+removed=()
 failed=()
 before=""   # packages listed by the current database
+state_changed=0
 
 if [ "${RECONSTRUIRE}" = true ]; then
+    grep -qE '\.pkg\.tar\.zst$' <<< "${present}" || die "no package in the release"
     retry "${GH[@]}" release download "${TAG}" --dir "${OUT}" --clobber \
         --pattern '*.pkg.tar.zst' --pattern '*.pkg.tar.zst.sig' || die "cannot download the packages"
     if grep -qxF state.txt <<< "${present}"; then
@@ -109,6 +127,7 @@ if [ "${RECONSTRUIRE}" = true ]; then
     chown -R builder: "${OUT}"
     declare -A newest=() version=()
     for pkg in "${OUT}"/*.pkg.tar.zst; do
+        [ -e "${pkg}" ] || die "no package in the release"
         file=$(basename "${pkg}")
         grep -qxF "${file}" <<< "${present}" || die "no package in the release"
         signed "${pkg}" || die "${file}: missing or bad signature"
@@ -129,11 +148,14 @@ elif grep -qE '\.pkg\.tar\.zst$' <<< "${present}"; then
     chown -R builder: "${OUT}"
     for file in "${REPO_NAME}".{db,files}.tar.gz; do
         signed "${OUT}/${file}" || die "${file}: bad signature, nothing was changed (see RECONSTRUIRE)"
+        tar -tzf "${OUT}/${file}" >/dev/null 2>&1 || die "${file}: unreadable, nothing was changed (see RECONSTRUIRE)"
     done
     before=$(listed "${OUT}/${REPO_NAME}.db.tar.gz")
     [ -n "${before}" ] || die "the database is empty: nothing was changed (see RECONSTRUIRE)"
     while read -r file; do
-        grep -qxF "${file}" <<< "${present}" || die "${file} is in the database but not in the release: nothing was changed"
+        for f in "${file}" "${file}.sig"; do
+            grep -qxF "${f}" <<< "${present}" || die "${f} is in the database but not in the release: nothing was changed"
+        done
     done <<< "${before}"
 fi
 touch "${OUT}/state.txt"
@@ -201,19 +223,39 @@ for dir in "${ROOT}"/pkgs/*/; do
     fi
 done
 
+# --- determine retired packages actually present in the database / state.txt
+if [ -n "${RETIRER}" ] && [ -f "${OUT}/${REPO_NAME}.db.tar.gz" ]; then
+    db_names=$(listed_names "${OUT}/${REPO_NAME}.db.tar.gz")
+    for rname in ${RETIRER}; do
+        if grep -qxF "${rname}" <<< "${db_names}"; then
+            removed+=("${rname}")
+        fi
+        if awk -v n="${rname}" '$1 == n { found=1 } END { exit !found }' "${OUT}/state.txt"; then
+            awk -v n="${rname}" '$1 != n' "${OUT}/state.txt" > "${OUT}/state.new"
+            mv "${OUT}/state.new" "${OUT}/state.txt"
+            state_changed=1
+        fi
+    done
+fi
+
 # --- publish
-if [ "${#built[@]}" -gt 0 ]; then
+if [ "${#built[@]}" -gt 0 ] || [ "${#removed[@]}" -gt 0 ]; then
     cd "${OUT}"
     chown -R builder: "${OUT}"
-    as_builder env GPGKEY="${KEYID}" repo-add --sign --key "${KEYID}" "${REPO_NAME}.db.tar.gz" "${built[@]}"
+    if [ "${#built[@]}" -gt 0 ]; then
+        as_builder env GPGKEY="${KEYID}" repo-add --sign --key "${KEYID}" "${REPO_NAME}.db.tar.gz" "${built[@]}"
+    fi
+    if [ "${#removed[@]}" -gt 0 ]; then
+        as_builder env GPGKEY="${KEYID}" repo-remove --sign --key "${KEYID}" "${REPO_NAME}.db.tar.gz" "${removed[@]}"
+    fi
 
-    # repo-add makes REPO.db (and .files, .sig) symbolic links: upload real files
+    # repo-add/repo-remove make REPO.db (and .files, .sig) symbolic links: upload real files
     for link in "${REPO_NAME}".{db,files}{,.sig}; do
         cp --remove-destination "$(readlink -f "${link}")" "${link}"
     done
 
     # packages first, then the database that lists them
-    if [ "${RECONSTRUIRE}" != true ]; then
+    if [ "${RECONSTRUIRE}" != true ] && [ "${#built[@]}" -gt 0 ]; then
         for pkg in "${built[@]}"; do
             retry "${GH[@]}" release upload "${TAG}" --clobber "${pkg}" || die "${pkg} was not sent"
             retry "${GH[@]}" release upload "${TAG}" --clobber "${pkg}.sig" || die "${pkg}.sig was not sent"
@@ -226,31 +268,40 @@ if [ "${#built[@]}" -gt 0 ]; then
     done
     retry online "${index[@]}" || die "the database is not whole online (see RECONSTRUIRE)"
     present=$(assets) || die "cannot list the release"
-    after=$(listed "${REPO_NAME}.db.tar.gz")
-    while read -r file; do
-        for f in "${file}" "${file}.sig"; do
-            grep -qxF "${f}" <<< "${present}" || die "${f} is not online: nothing was removed"
-        done
-    done <<< "${after}"
+    after=$(listed "${REPO_NAME}.db.tar.gz" || true)
+    if [ -n "${after}" ]; then
+        while read -r file; do
+            for f in "${file}" "${file}.sig"; do
+                grep -qxF "${f}" <<< "${present}" || die "${f} is not online: nothing was removed"
+            done
+        done <<< "${after}"
+    fi
 
-    # remove only what this run replaced: listed before, not any more
+    # remove only what this run replaced or retired: listed before, not any more
     while read -r file; do
         if [ -z "${file}" ] || grep -qxF "${file}" <<< "${after}"; then continue; fi
         for f in "${file}" "${file}.sig"; do
             grep -qxF "${f}" <<< "${present}" || continue
             echo "removing ${f}"
-            "${GH[@]}" release delete-asset "${TAG}" "${f}" --yes
+            retry "${GH[@]}" release delete-asset "${TAG}" "${f}" --yes || die "cannot remove ${f}"
         done
     done <<< "${before}"
     cd "${ROOT}"
 fi
-cd "${OUT}"
-for file in state.txt "${REPO_NAME}.asc"; do
-    retry "${GH[@]}" release upload "${TAG}" --clobber "${file}" || die "${file} was not sent"
-done
-cd "${ROOT}"
+if [ "${#built[@]}" -gt 0 ] || [ "${#removed[@]}" -gt 0 ] || [ "${state_changed}" = 1 ] \
+        || ! grep -qxF state.txt <<< "${present}" \
+        || ! grep -qxF "${REPO_NAME}.asc" <<< "${present}"; then
+    cd "${OUT}"
+    for file in state.txt "${REPO_NAME}.asc"; do
+        retry "${GH[@]}" release upload "${TAG}" --clobber "${file}" || die "${file} was not sent"
+    done
+    cd "${ROOT}"
+fi
 
 echo "Built: ${built[*]:-nothing}"
+if [ "${#removed[@]}" -gt 0 ]; then
+    echo "Removed: ${removed[*]}"
+fi
 if [ "${#failed[@]}" -gt 0 ]; then
     echo "::error::Failed: ${failed[*]}"
     exit 1
