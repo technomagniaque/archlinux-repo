@@ -4,7 +4,7 @@
 # Same layout as the .deb: the binary and its image in /usr/lib/hdspeconf,
 # started from there by /usr/bin/hdspeconf (it loads dialog-warning.png from
 # its working directory).
-pkgname=hdspeconf
+pkgname=hdspeconf-eti
 _repo=hdspeconf
 _branch=main
 pkgver=0
@@ -14,8 +14,11 @@ arch=('x86_64')
 url="https://github.com/technomagniaque/${_repo}"
 license=('GPL-3.0-or-later')
 depends=('wxwidgets-gtk3' 'alsa-lib' 'gcc-libs' 'glibc')
-optdepends=('snd-hdspe-dkms: the driver this tool configures')
+optdepends=('snd-hdspe-dkms-eti: the driver this tool configures')
 makedepends=('git')
+provides=('hdspeconf')
+conflicts=('hdspeconf')
+replaces=('hdspeconf')
 source=("${_repo}::git+${url}.git#branch=${_branch}")
 sha256sums=('SKIP')
 

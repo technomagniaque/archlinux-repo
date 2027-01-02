@@ -4,7 +4,7 @@
 # DKMS builds the module for every installed kernel that has its headers
 # (e.g. linux-xanmod-headers, linux-cachyos-headers), through the pacman hooks
 # of the dkms package. Same layout as the .deb: /usr/src/alsa-hdspe-<version>.
-pkgname=snd-hdspe-dkms
+pkgname=snd-hdspe-dkms-eti
 _repo=snd-hdspe
 _branch=main
 _dkmsname=alsa-hdspe
@@ -15,9 +15,11 @@ arch=('any')
 url="https://github.com/technomagniaque/${_repo}"
 license=('GPL-3.0-or-later')
 depends=('dkms')
-optdepends=('hdspeconf: configuration tool for these cards')
+optdepends=('hdspeconf-eti: configuration tool for these cards')
 makedepends=('git')
-provides=('snd-hdspe')
+provides=('snd-hdspe-dkms' 'snd-hdspe')
+conflicts=('snd-hdspe-dkms')
+replaces=('snd-hdspe-dkms')
 source=("${_repo}::git+${url}.git#branch=${_branch}")
 sha256sums=('SKIP')
 

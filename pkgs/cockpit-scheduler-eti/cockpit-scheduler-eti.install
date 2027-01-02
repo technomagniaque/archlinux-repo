@@ -5,6 +5,12 @@ _conf=/opt/45drives/houston/scheduler/scheduler.conf
 _backup=/opt/45drives/houston/scheduler/.scheduler.conf.pre-upgrade
 _scripts=/opt/45drives/houston/scheduler/scripts
 
+pre_install() {
+    if [ -f "${_conf}" ]; then
+        cp -p "${_conf}" "${_backup}"
+    fi
+}
+
 pre_upgrade() {
     if [ -f "${_conf}" ]; then
         cp -p "${_conf}" "${_backup}"
@@ -38,5 +44,6 @@ pre_remove() {
 
 post_remove() {
     systemctl daemon-reload || true
-    rm -f /etc/45drives/houston/scheduler/cloud-sync-client-creds.json || true
+    # Ne pas supprimer /etc/45drives/houston/scheduler/cloud-sync-client-creds.json :
+    # les identifiants créés par l'utilisateur appartiennent à la machine (règle Arch).
 }

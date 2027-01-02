@@ -1,6 +1,6 @@
 # Maintainer: technomagniaque <technomagniaque@gmail.com>
 # Contributor: RXTX4816 <RXTX4816@proton.me>
-pkgname=cockpit-compose
+pkgname=cockpit-compose-eti
 _repo=cockpit-compose
 _branch=main
 pkgver=0
@@ -14,6 +14,9 @@ optdepends=('docker: container runtime'
             'docker-compose: Compose plugin for Docker'
             'podman-compose: Compose with Podman')
 makedepends=('git' 'nodejs' 'npm')
+provides=('cockpit-compose')
+conflicts=('cockpit-compose')
+replaces=('cockpit-compose')
 source=("${_repo}::git+${url}.git#branch=${_branch}")
 sha256sums=('SKIP')
 

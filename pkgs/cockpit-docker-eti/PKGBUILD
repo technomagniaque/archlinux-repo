@@ -1,5 +1,5 @@
 # Maintainer: technomagniaque <technomagniaque@gmail.com>
-pkgname=cockpit-docker
+pkgname=cockpit-docker-eti
 _repo=cockpit-docker
 _branch=main
 pkgver=0
@@ -11,6 +11,9 @@ license=('LGPL-2.1-or-later')
 depends=('cockpit' 'docker')
 optdepends=('criu: checkpoint and restore of containers')
 makedepends=('git' 'nodejs' 'npm' 'make' 'gettext')
+provides=('cockpit-docker')
+conflicts=('cockpit-docker')
+replaces=('cockpit-docker')
 source=("${_repo}::git+${url}.git#branch=${_branch}")
 sha256sums=('SKIP')
 

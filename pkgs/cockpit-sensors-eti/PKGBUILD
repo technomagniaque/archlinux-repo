@@ -1,5 +1,5 @@
 # Maintainer: technomagniaque <technomagniaque@gmail.com>
-pkgname=cockpit-sensors
+pkgname=cockpit-sensors-eti
 _repo=cockpit-sensors
 _branch=main
 pkgver=0
@@ -12,7 +12,9 @@ depends=('cockpit' 'lm_sensors')
 optdepends=('pcp: sensor history'
             'nvidia-utils: NVIDIA GPUs on the proprietary driver')
 makedepends=('git' 'nodejs' 'npm' 'make' 'gettext')
-conflicts=('cockpit-sensors-git')
+provides=('cockpit-sensors')
+conflicts=('cockpit-sensors' 'cockpit-sensors-git' 'cockpit-sensors-git-eti')
+replaces=('cockpit-sensors')
 source=("${_repo}::git+${url}.git#branch=${_branch}")
 sha256sums=('SKIP')
 

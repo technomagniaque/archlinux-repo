@@ -1,7 +1,7 @@
 # Module ZFS pour Cockpit (fork 45Drives), branche feat/permissions-avancees.
 # Même construction que debian-repo/pkgs/cockpit-zfs : Yarn déclaré par le projet
 # (packageManager) par corepack, installation immuable (yarn.lock exact).
-pkgname=cockpit-zfs
+pkgname=cockpit-zfs-eti
 _repo=cockpit-zfs
 _branch=feat/permissions-avancees
 pkgver=0
@@ -18,6 +18,9 @@ optdepends=('zfs-utils: ZFS itself (CachyOS or archzfs repository)'
             'nfs-utils: NFS shares'
             'nfs4-acl-tools: NFSv4 ACLs (AUR)')
 makedepends=('git' 'nodejs-lts-jod' 'corepack' 'jq' 'moreutils' 'make')
+provides=('cockpit-zfs')
+conflicts=('cockpit-zfs')
+replaces=('cockpit-zfs')
 backup=('etc/45drives/zfs-storage-check.sh'
         'etc/systemd/system/houston-zfs-storage-alert.service'
         'etc/systemd/system/houston-zfs-storage-alert.timer'

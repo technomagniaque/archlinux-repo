@@ -2,7 +2,7 @@
 # synchronisé avec l'origine avant l'ajout, décision d'Étienne du 2026-12-20).
 # Même construction que debian-repo/pkgs/cockpit-scheduler ; cockpit-scheduler.install
 # reprend les scripts Debian du projet (packaging/debian-trixie).
-pkgname=cockpit-scheduler
+pkgname=cockpit-scheduler-eti
 _repo=cockpit-scheduler
 _branch=main
 pkgver=0
@@ -15,9 +15,12 @@ depends=('cockpit' 'cockpit-storaged' 'cockpit-packagekit' 'python' 'python-requ
          'rsync' 'findutils' 'smartmontools' 'mbuffer' 'pv' 'rclone' 'openbsd-netcat')
 optdepends=('zfs-utils: ZFS snapshot and replication tasks (CachyOS or archzfs repository)')
 makedepends=('git' 'nodejs-lts-jod' 'corepack' 'jq' 'moreutils' 'make')
+provides=('cockpit-scheduler')
+conflicts=('cockpit-scheduler')
+replaces=('cockpit-scheduler')
 backup=('etc/45drives/houston/scheduler/cloud-sync-client-creds-template.json'
         'etc/systemd/system/houston-scheduler-monitor.service')
-install=cockpit-scheduler.install
+install=cockpit-scheduler-eti.install
 # le sous-module est déclaré « ../houston-common.git » : depuis le fork il pointerait
 # vers technomagniaque/houston-common, qui n'existe pas
 source=("${_repo}::git+${url}.git#branch=${_branch}"

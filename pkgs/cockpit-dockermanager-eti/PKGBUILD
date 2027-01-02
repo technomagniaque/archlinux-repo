@@ -1,6 +1,6 @@
 # Maintainer: technomagniaque <technomagniaque@gmail.com>
 # Contributor: Chris Bawden
-pkgname=cockpit-dockermanager
+pkgname=cockpit-dockermanager-eti
 _repo=cockpit-dockermanager
 _branch=main
 pkgver=0
@@ -11,6 +11,9 @@ url="https://github.com/technomagniaque/${_repo}"
 license=('MIT')
 depends=('cockpit' 'docker')
 makedepends=('git')
+provides=('cockpit-dockermanager')
+conflicts=('cockpit-dockermanager')
+replaces=('cockpit-dockermanager')
 source=("${_repo}::git+${url}.git#branch=${_branch}")
 sha256sums=('SKIP')
 

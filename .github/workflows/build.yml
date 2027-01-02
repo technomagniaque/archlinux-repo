@@ -23,6 +23,10 @@ on:
         description: "Réparer la base à partir des paquets déjà publiés, sans rien compiler"
         type: boolean
         default: false
+      retirer:
+        description: "Retirer explicitement ces anciens paquets de la base et de la Release (noms séparés par des espaces)"
+        type: string
+        default: ""
   push:
     branches: [main]
     paths: ['pkgs/**', 'scripts/**', '.github/workflows/build.yml']
@@ -77,6 +81,7 @@ jobs:
           FORCE: ${{ inputs.force }}
           ONLY: ${{ inputs.only }}
           RECONSTRUIRE: ${{ inputs.reconstruire }}
+          RETIRER: ${{ inputs.retirer }}
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           ./scripts/build-repo.sh

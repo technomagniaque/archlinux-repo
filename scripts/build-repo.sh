@@ -207,7 +207,7 @@ for dir in "${ROOT}"/pkgs/*/; do
     cp -r "${dir}" "${BUILD}/${name}"
     chown -R builder: "${BUILD}/${name}"
     if (cd "${BUILD}/${name}" && as_builder env GPGKEY="${KEYID}" \
-            makepkg --syncdeps --noconfirm --clean --sign); then
+            makepkg --syncdeps --rmdeps --noconfirm --clean --sign); then
         for pkg in "${BUILD}/${name}"/*.pkg.tar.zst; do
             mv "${pkg}" "${pkg}.sig" "${OUT}/"
             built+=("$(basename "${pkg}")")

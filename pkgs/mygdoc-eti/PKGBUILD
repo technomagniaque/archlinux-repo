@@ -1,7 +1,7 @@
 # Maintainer: technomagniaque <technomagniaque@gmail.com>
 #
 # Runs on the system electron, like scripts/build-arch-pkg.sh of the project.
-pkgname=mygdoc
+pkgname=mygdoc-eti
 _repo=mygdoc
 _branch=main
 pkgver=0
@@ -12,6 +12,9 @@ url="https://github.com/technomagniaque/${_repo}"
 license=('MIT')
 depends=('electron' 'libsecret' 'nss')
 makedepends=('git' 'nodejs' 'npm')
+provides=('mygdoc')
+conflicts=('mygdoc')
+replaces=('mygdoc')
 source=("${_repo}::git+${url}.git#branch=${_branch}")
 sha256sums=('SKIP')
 

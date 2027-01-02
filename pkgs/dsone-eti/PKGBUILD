@@ -3,7 +3,7 @@
 #
 # Built from source: Tauri cannot emit pacman packages, so it builds its .deb
 # and package() unpacks it, like build-scripts/build/PKGBUILD of the project.
-pkgname=dsone
+pkgname=dsone-eti
 _repo=dsone
 _branch=master
 pkgver=0
@@ -18,6 +18,9 @@ depends=('webkit2gtk-4.1' 'gtk3' 'gstreamer' 'gst-plugins-base' 'gst-plugins-goo
 optdepends=('pipewire-pulse: PulseAudio compatibility for normal (non-exclusive) output')
 makedepends=('git' 'nodejs' 'npm' 'rust' 'cargo' 'pkgconf' 'openssl' 'dbus'
              'gst-plugins-base-libs' 'gst-plugins-bad-libs' 'xdg-utils')
+provides=('dsone')
+conflicts=('dsone')
+replaces=('dsone')
 options=('!lto' '!debug')
 source=("${_repo}::git+${url}.git#branch=${_branch}")
 sha256sums=('SKIP')

@@ -1,6 +1,6 @@
 # Partage de fichiers Samba/NFS/ksmbd pour Cockpit (fork 45Drives), branche feat/ksmbd.
 # Même construction que debian-repo/pkgs/cockpit-file-sharing.
-pkgname=cockpit-file-sharing
+pkgname=cockpit-file-sharing-eti
 _repo=cockpit-file-sharing
 _branch=feat/ksmbd
 pkgver=0
@@ -16,6 +16,9 @@ optdepends=('ksmbd-tools: in-kernel SMB server (AUR)'
             'acl: POSIX ACLs'
             'nfs4-acl-tools: NFSv4 ACLs (AUR)')
 makedepends=('git' 'nodejs-lts-jod' 'corepack' 'jq')
+provides=('cockpit-file-sharing')
+conflicts=('cockpit-file-sharing')
+replaces=('cockpit-file-sharing')
 source=("${_repo}::git+${url}.git#branch=${_branch}"
         "houston-common::git+https://github.com/45Drives/houston-common.git")
 sha256sums=('SKIP' 'SKIP')

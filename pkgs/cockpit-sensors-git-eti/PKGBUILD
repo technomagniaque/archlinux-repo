@@ -1,5 +1,5 @@
 # Maintainer: technomagniaque <technomagniaque@gmail.com>
-pkgname=cockpit-sensors-git
+pkgname=cockpit-sensors-git-eti
 _repo=cockpit-sensors
 _branch=feat/capteurs-supplementaires
 pkgver=0
@@ -13,8 +13,9 @@ optdepends=('pcp: sensor history'
             'nvidia-utils: NVIDIA GPUs on the proprietary driver'
             'smartmontools: temperatures of drives without a hwmon sensor')
 makedepends=('git' 'nodejs' 'npm' 'make' 'gettext')
-provides=('cockpit-sensors')
-conflicts=('cockpit-sensors')
+provides=('cockpit-sensors-git' 'cockpit-sensors')
+conflicts=('cockpit-sensors-git' 'cockpit-sensors' 'cockpit-sensors-eti')
+replaces=('cockpit-sensors-git')
 source=("${_repo}::git+${url}.git#branch=${_branch}")
 sha256sums=('SKIP')
 

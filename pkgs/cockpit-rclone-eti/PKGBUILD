@@ -3,7 +3,7 @@
 # Same layout as the .deb built by packaging/build_deb.py; the Debian postinst
 # is replaced by sysusers.d/tmpfiles.d (applied by pacman's systemd hooks) and
 # by cockpit-rclone.install for user_allow_other in /etc/fuse.conf.
-pkgname=cockpit-rclone
+pkgname=cockpit-rclone-eti
 _repo=cockpit-rclone
 _branch=main
 pkgver=0
@@ -15,7 +15,10 @@ license=('LicenseRef-unspecified')
 depends=('cockpit' 'python' 'rclone' 'fuse3')
 optdepends=('zfs-utils: atomic ZFS snapshots before transfers')
 makedepends=('git' 'python')
-install=cockpit-rclone.install
+provides=('cockpit-rclone')
+conflicts=('cockpit-rclone')
+replaces=('cockpit-rclone')
+install=cockpit-rclone-eti.install
 source=("${_repo}::git+${url}.git#branch=${_branch}")
 sha256sums=('SKIP')
 
