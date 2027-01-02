@@ -10,15 +10,37 @@ export LC_ALL=C    # the order of files in the recipe hash must not depend on th
 
 name=$1
 out=$2
+ARCH_TARGET=${ARCH_TARGET:-x86_64}
 dir="$(pwd)/pkgs/${name}/"
 build=/build/${name}
 [ -f "${dir}PKGBUILD" ] || { echo "::error::pkgs/${name}/PKGBUILD not found"; exit 1; }
 
 # makepkg refuses root; it may install makedepends with sudo
-useradd -m builder
-echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
-chmod 0440 /etc/sudoers.d/builder
+if ! id builder >/dev/null 2>&1; then
+    useradd -m builder
+    echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
+    chmod 0440 /etc/sudoers.d/builder
+fi
 sed -i 's/^\(OPTIONS=.*[( ]\)debug\b/\1!debug/' /etc/makepkg.conf
+case "${ARCH_TARGET}" in
+    x86_64)
+        rm -f /etc/makepkg.conf.d/99-x86_64_v3.conf
+        ;;
+    x86_64_v3)
+        [ -e "${dir}.v3" ] || { echo "::error::pkgs/${name} is not enabled for x86_64_v3 (.v3 missing)"; exit 1; }
+        mkdir -p /etc/makepkg.conf.d
+        cat > /etc/makepkg.conf.d/99-x86_64_v3.conf <<'EOF'
+CARCH="x86_64_v3"
+CFLAGS="${CFLAGS//-march=x86-64/-march=x86-64-v3}"
+CXXFLAGS="${CXXFLAGS//-march=x86-64/-march=x86-64-v3}"
+RUSTFLAGS="${RUSTFLAGS} -C target-cpu=x86-64-v3"
+EOF
+        ;;
+    *)
+        echo "::error::unsupported ARCH_TARGET: ${ARCH_TARGET}"
+        exit 1
+        ;;
+esac
 
 # read before the build: a commit pushed meanwhile only causes one more build
 read -r url branch < <(bash -c 'source "$1/PKGBUILD"; echo "${url} ${_branch}"' _ "${dir}")

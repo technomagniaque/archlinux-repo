@@ -42,6 +42,9 @@ EOF
 fi
 
 cd "$1"
+if compgen -G '*-x86_64_v3.pkg.tar.zst' >/dev/null; then
+    sed -i 's/^Architecture = auto$/Architecture = x86_64 x86_64_v3/' /etc/pacman.conf
+fi
 pacman -Syu --noconfirm --needed namcap >/dev/null
 for pkg in *.pkg.tar.zst; do
     echo "== ${pkg}"

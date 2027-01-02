@@ -8,6 +8,10 @@ on:
       paquet:
         type: string
         required: true
+      arch:
+        type: string
+        required: false
+        default: x86_64
 
 permissions:
   contents: read
@@ -18,6 +22,7 @@ jobs:
     timeout-minutes: 350
     env:
       PAQUET: ${{ inputs.paquet }}
+      ARCH_TARGET: ${{ inputs.arch }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,7 +45,7 @@ jobs:
           releve=$!
           debut=$(date +%s)
           code=0
-          docker run --rm -v "$PWD:/depot" -w /depot archlinux:base-devel \
+          docker run --rm -v "$PWD:/depot" -w /depot -e ARCH_TARGET="$ARCH_TARGET" archlinux:base-devel \
               bash -c 'pacman -Syu --noconfirm --needed git && exec ./scripts/build-one.sh "$1" /depot/sortie' _ "$PAQUET" || code=$?
           kill "$releve"
           {
@@ -57,7 +62,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: paquet-${{ inputs.paquet }}
+          name: paquet-${{ inputs.paquet }}${{ inputs.arch == 'x86_64_v3' && '-v3' || '' }}
           path: sortie/
           compression-level: 0
           retention-days: 7

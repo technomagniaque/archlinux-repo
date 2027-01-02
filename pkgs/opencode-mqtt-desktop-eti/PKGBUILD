@@ -38,8 +38,8 @@ pkgrel=2
 _cli_ver=$_base-mqtt.$_build
 _branch=feat/desktop-mqtt-menus
 _commit=c92aa5ce8227d8e3ba40a180496507eb8e2ad651
-pkgdesc='The open source coding agent (desktop app, MQTT fork, x86-64-v3)'
-arch=('x86_64')
+pkgdesc='The open source coding agent (desktop app, MQTT fork)'
+arch=('x86_64' 'x86_64_v3')
 url='https://github.com/technomagniaque/opencode-mqtt'
 license=('MIT' '0BSD')
 depends=('glibc')
@@ -111,9 +111,14 @@ build() {
   export OPENCODE_BROWSER_CEF_TRUST="sha256:$_browser_cef_sha256"
   export OPENCODE_OFFICE_ENGINE_TRUST="sha256:$_office_sha256"
 
-  # Build for x86-64-v3 (matching CachyOS) regardless of host container makepkg.conf.
-  export RUSTFLAGS="-C target-cpu=x86-64-v3"
-  export CFLAGS="-march=x86-64-v3 -O2 -pipe -fno-plt -fexceptions"
+  # Match the target architecture (x86-64 for repo, x86-64-v3 for repo-v3).
+  if [ "${CARCH:-x86_64}" = x86_64_v3 ]; then
+    export RUSTFLAGS="-C target-cpu=x86-64-v3"
+    export CFLAGS="-march=x86-64-v3 -O2 -pipe -fno-plt -fexceptions"
+  else
+    export RUSTFLAGS="-C target-cpu=x86-64"
+    export CFLAGS="-march=x86-64 -O2 -pipe -fno-plt -fexceptions"
+  fi
   export CXXFLAGS="$CFLAGS"
 
   LIBSQLITE3_SYS_USE_PKG_CONFIG=1 ZSTD_SYS_USE_PKG_CONFIG=1 \

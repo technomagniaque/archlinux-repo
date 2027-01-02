@@ -89,7 +89,100 @@ jobs:
           for dir in /tmp/artefacts/paquet-*/; do
               [ -d "$dir" ] || continue
               name=$(basename "$dir")
+              [[ "$name" == *-v3 ]] && continue
               mv "$dir" "$PREBUILT/${name#paquet-}"
+          done
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          ./scripts/build-repo.sh
+
+  choisir-v3:
+    if: github.ref == 'refs/heads/main'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    outputs:
+      paquets: ${{ steps.choix.outputs.paquets }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: choix
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export LC_ALL=C
+          rm -f /tmp/state-v3.txt
+          if ! ans=$(gh release download repo-v3 --pattern state.txt --dir /tmp 2>&1); then
+              if [[ "$ans" == *"not found"* || "$ans" == *"no assets"* ]]; then
+                  : > /tmp/state.txt
+              else
+                  echo "::error::repo-v3 state download failed: $ans"
+                  exit 1
+              fi
+          fi
+          mv /tmp/state.txt /tmp/state-v3.txt
+          paquets=()
+          for marque in pkgs/*/.lourd; do
+              [ -e "$marque" ] || continue
+              dir=$(dirname "$marque")/
+              [ -e "${dir}.v3" ] || continue
+              name=$(basename "$dir")
+              read -r url branch < <(bash -c 'source "$1/PKGBUILD"; echo "${url} ${_branch}"' _ "$dir")
+              sha=$(git ls-remote "$url.git" "refs/heads/$branch" | cut -f1)
+              recipe=$(cat "$dir"* | sha256sum | cut -c1-16)
+              if grep -qxF "$name $sha $recipe" /tmp/state-v3.txt; then
+                  echo "$name (v3): unchanged"
+              else
+                  paquets+=("$name")
+              fi
+          done
+          echo "paquets=$(jq -cn '$ARGS.positional' --args "${paquets[@]}")" | tee -a "$GITHUB_OUTPUT"
+
+  fabriquer-v3:
+    needs: choisir-v3
+    if: needs.choisir-v3.result == 'success' && needs.choisir-v3.outputs.paquets != '[]' && needs.choisir-v3.outputs.paquets != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        paquet: ${{ fromJSON(needs.choisir-v3.outputs.paquets) }}
+    uses: ./.github/workflows/fabriquer.yml
+    with:
+      paquet: ${{ matrix.paquet }}
+      arch: x86_64_v3
+
+  publier-v3:
+    needs: [choisir-v3, fabriquer-v3]
+    if: ${{ !cancelled() && needs.choisir-v3.result == 'success' && needs.choisir-v3.outputs.paquets != '[]' && needs.choisir-v3.outputs.paquets != '' }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    concurrency:
+      group: build-repo-v3
+      cancel-in-progress: false
+    steps:
+      - name: Outils
+        run: pacman -Syu --noconfirm --needed git github-cli
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: paquet-*-v3
+          path: /tmp/artefacts-v3
+      - name: Signer et publier (x86_64_v3)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNING_KEY: ${{ secrets.ARCH_SIGNING_KEY }}
+          ARCH_TARGET: x86_64_v3
+          REPO_NAME: technomagniaque-v3
+          TAG: repo-v3
+          PREBUILT: /tmp/prebuilt-v3
+        run: |
+          mkdir -p "$PREBUILT"
+          for dir in /tmp/artefacts-v3/paquet-*-v3/; do
+              [ -d "$dir" ] || continue
+              name=$(basename "$dir")
+              name=${name#paquet-}
+              name=${name%-v3}
+              mv "$dir" "$PREBUILT/$name"
           done
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           ./scripts/build-repo.sh

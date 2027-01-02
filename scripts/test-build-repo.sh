@@ -141,4 +141,13 @@ mv "$T/alpha-bak" "$T/work/pkgs/alpha"
 rm -rf "$REL"
 run REPO_NAME=technomagniaque-v3 TAG=repo-v3; rc=$?
 check "(f) custom REPO_NAME and TAG work" '[ $rc = 0 ] && [ "$(listed technomagniaque-v3)" = "$ALL" ] && [ -e "$REL/technomagniaque-v3.asc" ] && sound technomagniaque-v3'
+
+# (g) ARCH_TARGET=x86_64_v3: only builds packages marked .v3, produces x86_64_v3 arch, rejects bad ARCH_TARGET
+rm -rf "$REL"
+sed -i "s/^arch=(any)/arch=('x86_64' 'x86_64_v3')/" "$T/work/pkgs/beta/PKGBUILD"
+: > "$T/work/pkgs/beta/.v3"
+run ARCH_TARGET=x86_64_v3; rc=$?
+check "(g) ARCH_TARGET=x86_64_v3 builds only .v3 packages as x86_64_v3" '[ $rc = 0 ] && [ "$(listed technomagniaque-v3)" = "beta-1-1-x86_64_v3.pkg.tar.zst" ] && [ -e "$REL/technomagniaque-v3.asc" ] && sound technomagniaque-v3'
+before=$(snapshot); run ARCH_TARGET=arm64; rc=$?
+check "(g) invalid ARCH_TARGET refused without touching release" refused
 exit $ko

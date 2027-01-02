@@ -85,3 +85,31 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           ./scripts/build-repo.sh
+
+  build-v3:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 180
+    steps:
+      - name: Outils
+        run: pacman -Syu --noconfirm --needed git github-cli
+
+      - uses: actions/checkout@v4
+
+      - name: Compiler et publier (x86_64_v3)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNING_KEY: ${{ secrets.ARCH_SIGNING_KEY }}
+          ARCH_TARGET: x86_64_v3
+          REPO_NAME: technomagniaque-v3
+          TAG: repo-v3
+          FORCE: ${{ inputs.force }}
+          ONLY: ${{ inputs.only }}
+          RECONSTRUIRE: ${{ inputs.reconstruire }}
+          RETIRER: ${{ inputs.retirer }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          ./scripts/build-repo.sh

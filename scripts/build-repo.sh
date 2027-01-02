@@ -17,8 +17,9 @@
 #                     of the release, after checking all their signatures
 #   RETIRER="a b"     remove these retired package names from the database,
 #                     state.txt and the release (refuses if pkgs/<name> exists)
-#   REPO_NAME         pacman repository name (default: technomagniaque)
-#   TAG               GitHub release tag (default: repo)
+#   REPO_NAME         pacman repository name (default: technomagniaque, or technomagniaque-v3 when ARCH_TARGET=x86_64_v3)
+#   TAG               GitHub release tag (default: repo, or repo-v3 when ARCH_TARGET=x86_64_v3)
+#   ARCH_TARGET       target architecture: x86_64 (default) or x86_64_v3 (only pkgs/<name>/.v3)
 #
 # The database is never started again from nothing: if the release exists but its
 # database is missing, unreadable or badly signed, the script stops before sending
@@ -31,8 +32,21 @@
 set -euo pipefail
 export LC_ALL=C
 
-REPO_NAME=${REPO_NAME:-technomagniaque}
-TAG=${TAG:-repo}
+ARCH_TARGET=${ARCH_TARGET:-x86_64}
+case "${ARCH_TARGET}" in
+    x86_64)
+        REPO_NAME=${REPO_NAME:-technomagniaque}
+        TAG=${TAG:-repo}
+        ;;
+    x86_64_v3)
+        REPO_NAME=${REPO_NAME:-technomagniaque-v3}
+        TAG=${TAG:-repo-v3}
+        ;;
+    *)
+        echo "::error::unsupported ARCH_TARGET: ${ARCH_TARGET} (expected x86_64 or x86_64_v3)"
+        exit 1
+        ;;
+esac
 ROOT=$(pwd)
 OUT="${ROOT}/out"          # the repository: database, packages, signatures
 BUILD=/tmp/build           # one directory per package being built
@@ -88,6 +102,17 @@ if ! id builder >/dev/null 2>&1; then
 fi
 # no -debug packages in the repository
 sed -i 's/^\(OPTIONS=.*[( ]\)debug\b/\1!debug/' /etc/makepkg.conf
+if [ "${ARCH_TARGET}" = x86_64_v3 ]; then
+    mkdir -p /etc/makepkg.conf.d
+    cat > /etc/makepkg.conf.d/99-x86_64_v3.conf <<'EOF'
+CARCH="x86_64_v3"
+CFLAGS="${CFLAGS//-march=x86-64/-march=x86-64-v3}"
+CXXFLAGS="${CXXFLAGS//-march=x86-64/-march=x86-64-v3}"
+RUSTFLAGS="${RUSTFLAGS} -C target-cpu=x86-64-v3"
+EOF
+else
+    rm -f /etc/makepkg.conf.d/99-x86_64_v3.conf
+fi
 
 # --- signing key, in the build user's keyring
 printf '%s\n' "${SIGNING_KEY}" | as_builder gpg --batch --quiet --import
@@ -166,6 +191,9 @@ for dir in "${ROOT}"/pkgs/*/; do
     [ "${RECONSTRUIRE}" != true ] || break
     name=$(basename "${dir}")
     if [ -n "${ONLY}" ] && [[ " ${ONLY} " != *" ${name} "* ]]; then
+        continue
+    fi
+    if [ "${ARCH_TARGET}" = x86_64_v3 ] && [ ! -e "${dir}.v3" ]; then
         continue
     fi
 
