@@ -34,10 +34,6 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: build-repo
-  cancel-in-progress: false
-
 jobs:
   gate:
     runs-on: ubuntu-latest
@@ -65,6 +61,9 @@ jobs:
   build:
     needs: gate
     if: needs.gate.outputs.run == 'true'
+    concurrency:
+      group: build-repo
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     timeout-minutes: 180
@@ -90,6 +89,9 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     continue-on-error: true
+    concurrency:
+      group: build-repo-v3
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     timeout-minutes: 180

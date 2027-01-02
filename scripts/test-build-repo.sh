@@ -142,12 +142,62 @@ rm -rf "$REL"
 run REPO_NAME=technomagniaque-v3 TAG=repo-v3; rc=$?
 check "(f) custom REPO_NAME and TAG work" '[ $rc = 0 ] && [ "$(listed technomagniaque-v3)" = "$ALL" ] && [ -e "$REL/technomagniaque-v3.asc" ] && sound technomagniaque-v3'
 
-# (g) ARCH_TARGET=x86_64_v3: only builds packages marked .v3, produces x86_64_v3 arch, rejects bad ARCH_TARGET
+# (g) ARCH_TARGET=x86_64_v3: only builds packages marked .v3, exports C/CXX/RUST v3 flags, rejects bad ARCH_TARGET
 rm -rf "$REL"
-sed -i "s/^arch=(any)/arch=('x86_64' 'x86_64_v3')/" "$T/work/pkgs/beta/PKGBUILD"
+cat > "$T/work/pkgs/beta/PKGBUILD" <<EOF
+pkgname=beta
+pkgver=1
+pkgrel=1
+arch=('x86_64' 'x86_64_v3')
+url=file://$T/src/beta
+_branch=main
+build() {
+    if [ "\${CARCH:-}" = x86_64_v3 ]; then
+        [[ "\${CFLAGS:-}" == *"-march=x86-64-v3"* ]] || { echo "BAD CFLAGS: \${CFLAGS:-}" >&2; return 1; }
+        [[ "\${CXXFLAGS:-}" == *"-march=x86-64-v3"* ]] || { echo "BAD CXXFLAGS: \${CXXFLAGS:-}" >&2; return 1; }
+        [[ "\${RUSTFLAGS:-}" == *"-C target-cpu=x86-64-v3"* ]] || { echo "BAD RUSTFLAGS: \${RUSTFLAGS:-}" >&2; return 1; }
+    fi
+}
+package() { install -d "\$pkgdir/usr/share/beta"; }
+EOF
 : > "$T/work/pkgs/beta/.v3"
 run ARCH_TARGET=x86_64_v3; rc=$?
-check "(g) ARCH_TARGET=x86_64_v3 builds only .v3 packages as x86_64_v3" '[ $rc = 0 ] && [ "$(listed technomagniaque-v3)" = "beta-1-1-x86_64_v3.pkg.tar.zst" ] && [ -e "$REL/technomagniaque-v3.asc" ] && sound technomagniaque-v3'
+check "(g) ARCH_TARGET=x86_64_v3 exports C/CXX/RUST v3 flags and builds only .v3" '[ $rc = 0 ] && [ "$(listed technomagniaque-v3)" = "beta-1-1-x86_64_v3.pkg.tar.zst" ] && [ -e "$REL/technomagniaque-v3.asc" ] && sound technomagniaque-v3'
+cp "$REL/beta-1-1-x86_64_v3.pkg.tar.zst" "$T/"
 before=$(snapshot); run ARCH_TARGET=arm64; rc=$?
 check "(g) invalid ARCH_TARGET refused without touching release" refused
+
+# (h) hostile inputs and cross-arch leak prevention
+good; before=$(snapshot); run RETIRER="../scripts"; rc=$?
+check "(h) RETIRER path traversal refused" refused
+good; before=$(snapshot); run RETIRER="alpha*"; rc=$?
+check "(h) RETIRER glob pattern refused" refused
+good; before=$(snapshot); run REPO_NAME="../evil"; rc=$?
+check "(h) invalid REPO_NAME refused" refused
+good; before=$(snapshot); run TAG="repo;id"; rc=$?
+check "(h) invalid TAG refused" refused
+good; recipe beta 2; truncate -s 10 "$REL/technomagniaque.files.tar.gz"; before=$(snapshot); run; rc=$?
+check "(h) truncated files.tar.gz refused" refused
+
+# cross-arch leak: refuse x86_64_v3 prebuilt package in x86_64 repo
+good; rm -rf "$T/pre"; mkdir -p "$T/pre/beta"
+cp "$T/beta-1-1-x86_64_v3.pkg.tar.zst" "$T/pre/beta/"
+echo "beta $(git -C "$T/src/beta.git" rev-parse HEAD) deadbeef12345678" > "$T/pre/beta/state.txt"
+before=$(snapshot); run PREBUILT="$T/pre"; rc=$?
+check "(h) PREBUILT refuses x86_64_v3 package in x86_64 repo" refused
+
+# cross-arch leak: refuse x86_64 package in x86_64_v3 repo
+rm -rf "$REL"; run ARCH_TARGET=x86_64_v3 >/dev/null 2>&1 || true
+rm -rf "$T/pre2"; mkdir -p "$T/pre2/beta"
+cp "$T/good/beta-1-1-any.pkg.tar.zst" "$T/pre2/beta/"
+echo "beta $(git -C "$T/src/beta.git" rev-parse HEAD) deadbeef12345678" > "$T/pre2/beta/state.txt"
+before=$(snapshot); run ARCH_TARGET=x86_64_v3 PREBUILT="$T/pre2"; rc=$?
+check "(h) PREBUILT refuses non-x86_64_v3 package in x86_64_v3 repo" refused
+
+# empty PREBUILT package dir does not sign literal glob
+good; rm -rf "$T/pre3"; mkdir -p "$T/pre3/beta"
+echo "beta $(git -C "$T/src/beta.git" rev-parse HEAD) deadbeef12345678" > "$T/pre3/beta/state.txt"
+before=$(snapshot); run PREBUILT="$T/pre3"; rc=$?
+check "(h) PREBUILT with missing .pkg.tar.zst refused cleanly" refused
+
 exit $ko

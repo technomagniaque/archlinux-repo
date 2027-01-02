@@ -100,6 +100,7 @@ jobs:
     continue-on-error: true
     runs-on: ubuntu-latest
     outputs:
+      ok: ${{ steps.choix.outputs.ok }}
       paquets: ${{ steps.choix.outputs.paquets }}
     steps:
       - uses: actions/checkout@v4
@@ -134,10 +135,11 @@ jobs:
               fi
           done
           echo "paquets=$(jq -cn '$ARGS.positional' --args "${paquets[@]}")" | tee -a "$GITHUB_OUTPUT"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
 
   fabriquer-v3:
     needs: choisir-v3
-    if: needs.choisir-v3.result == 'success' && needs.choisir-v3.outputs.paquets != '[]' && needs.choisir-v3.outputs.paquets != ''
+    if: needs.choisir-v3.outputs.ok == 'true' && needs.choisir-v3.outputs.paquets != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -149,7 +151,7 @@ jobs:
 
   publier-v3:
     needs: [choisir-v3, fabriquer-v3]
-    if: ${{ !cancelled() && needs.choisir-v3.result == 'success' && needs.choisir-v3.outputs.paquets != '[]' && needs.choisir-v3.outputs.paquets != '' }}
+    if: ${{ !cancelled() && needs.choisir-v3.outputs.ok == 'true' && needs.choisir-v3.outputs.paquets != '[]' }}
     continue-on-error: true
     runs-on: ubuntu-latest
     container: archlinux:base-devel

@@ -22,14 +22,15 @@ if ! id builder >/dev/null 2>&1; then
     chmod 0440 /etc/sudoers.d/builder
 fi
 sed -i 's/^\(OPTIONS=.*[( ]\)debug\b/\1!debug/' /etc/makepkg.conf
+rm -f /etc/makepkg.conf.d/99-x86_64_v3.conf /etc/makepkg.conf.d/zz-x86_64_v3.conf
 case "${ARCH_TARGET}" in
     x86_64)
-        rm -f /etc/makepkg.conf.d/99-x86_64_v3.conf
         ;;
     x86_64_v3)
         [ -e "${dir}.v3" ] || { echo "::error::pkgs/${name} is not enabled for x86_64_v3 (.v3 missing)"; exit 1; }
         mkdir -p /etc/makepkg.conf.d
-        cat > /etc/makepkg.conf.d/99-x86_64_v3.conf <<'EOF'
+        # Prefixed with zz- so it sorts AFTER rust.conf in /etc/makepkg.conf.d/ (LC_ALL=C)
+        cat > /etc/makepkg.conf.d/zz-x86_64_v3.conf <<'EOF'
 CARCH="x86_64_v3"
 CFLAGS="${CFLAGS//-march=x86-64/-march=x86-64-v3}"
 CXXFLAGS="${CXXFLAGS//-march=x86-64/-march=x86-64-v3}"
@@ -49,9 +50,17 @@ sha=$(git ls-remote "${url}.git" "refs/heads/${branch}" | cut -f1)
 recipe=$(cat "${dir}"* | sha256sum | cut -c1-16)
 
 mkdir -p "${out}" /build
-cp -r "${dir}" "${build}"
+cp -R "${dir}" "${build}"
 chown -R builder: /build
 cd "${build}"
 runuser -u builder -- env HOME=/home/builder makepkg --syncdeps --noconfirm --nosign
+for pkg in "${build}"/*.pkg.tar.zst; do
+    [ -e "${pkg}" ] || { echo "::error::no package produced for ${name}"; exit 1; }
+    pkg_arch=$(bsdtar -xOqf "${pkg}" .PKGINFO | awk '$1 == "arch" { print $3; exit }')
+    case "${ARCH_TARGET}:${pkg_arch}" in
+        x86_64:x86_64|x86_64:any|x86_64_v3:x86_64_v3) ;;
+        *) echo "::error::${name}: produced arch '${pkg_arch}' invalid for ARCH_TARGET=${ARCH_TARGET}"; exit 1 ;;
+    esac
+done
 mv "${build}"/*.pkg.tar.zst "${out}/"
 echo "${name} ${sha} ${recipe}" > "${out}/state.txt"

@@ -47,6 +47,8 @@ case "${ARCH_TARGET}" in
         exit 1
         ;;
 esac
+[[ "${REPO_NAME}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "::error::invalid REPO_NAME: ${REPO_NAME}"; exit 1; }
+[[ "${TAG}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "::error::invalid TAG: ${TAG}"; exit 1; }
 ROOT=$(pwd)
 OUT="${ROOT}/out"          # the repository: database, packages, signatures
 BUILD=/tmp/build           # one directory per package being built
@@ -83,6 +85,14 @@ assets() { retry "${GH[@]}" release view "${TAG}" --json assets --jq '.assets[].
 listed() { tar -xOzf "$1" --wildcards '*/desc' | awk '/^%FILENAME%$/ { getline; print }'; }
 listed_names() { tar -xOzf "$1" --wildcards '*/desc' | awk '/^%NAME%$/ { getline; print }'; }
 signed() { as_builder gpg --batch --quiet --verify "$1.sig" "$1" 2>/dev/null; }
+check_pkg_arch() {
+    local pkg=$1 pkg_arch
+    pkg_arch=$(bsdtar -xOqf "${pkg}" .PKGINFO 2>/dev/null | awk '$1 == "arch" { print $3; exit }')
+    case "${ARCH_TARGET}:${pkg_arch}" in
+        x86_64:x86_64|x86_64:any|x86_64_v3:x86_64_v3) return 0 ;;
+        *) die "$(basename "${pkg}"): architecture '${pkg_arch:-missing}' is invalid for ARCH_TARGET=${ARCH_TARGET}" ;;
+    esac
+}
 
 # every file given must be in the release, whole: same SHA-256 as the local one
 online() {
@@ -102,16 +112,16 @@ if ! id builder >/dev/null 2>&1; then
 fi
 # no -debug packages in the repository
 sed -i 's/^\(OPTIONS=.*[( ]\)debug\b/\1!debug/' /etc/makepkg.conf
+rm -f /etc/makepkg.conf.d/99-x86_64_v3.conf /etc/makepkg.conf.d/zz-x86_64_v3.conf
 if [ "${ARCH_TARGET}" = x86_64_v3 ]; then
     mkdir -p /etc/makepkg.conf.d
-    cat > /etc/makepkg.conf.d/99-x86_64_v3.conf <<'EOF'
+    # Prefixed with zz- so it sorts AFTER rust.conf in /etc/makepkg.conf.d/ (LC_ALL=C)
+    cat > /etc/makepkg.conf.d/zz-x86_64_v3.conf <<'EOF'
 CARCH="x86_64_v3"
 CFLAGS="${CFLAGS//-march=x86-64/-march=x86-64-v3}"
 CXXFLAGS="${CXXFLAGS//-march=x86-64/-march=x86-64-v3}"
 RUSTFLAGS="${RUSTFLAGS} -C target-cpu=x86-64-v3"
 EOF
-else
-    rm -f /etc/makepkg.conf.d/99-x86_64_v3.conf
 fi
 
 # --- signing key, in the build user's keyring
@@ -122,9 +132,12 @@ as_builder gpg --batch --armor --export "${KEYID}" > "${OUT}/${REPO_NAME}.asc"
 echo "Signing key: ${KEYID}"
 
 # --- validate RETIRER before touching anything
+retirer_list=()
 if [ -n "${RETIRER}" ]; then
     [ "${RECONSTRUIRE}" != true ] || die "RETIRER and RECONSTRUIRE cannot be combined"
-    for rname in ${RETIRER}; do
+    read -ra retirer_list <<< "${RETIRER}"
+    for rname in "${retirer_list[@]}"; do
+        [[ "${rname}" =~ ^[a-z0-9][a-z0-9@._+-]*$ ]] || die "invalid package name in RETIRER: ${rname}"
         [ ! -d "${ROOT}/pkgs/${rname}" ] || die "cannot retire ${rname}: pkgs/${rname} still exists"
     done
 fi
@@ -156,9 +169,11 @@ if [ "${RECONSTRUIRE}" = true ]; then
         file=$(basename "${pkg}")
         grep -qxF "${file}" <<< "${present}" || die "no package in the release"
         signed "${pkg}" || die "${file}: missing or bad signature"
+        check_pkg_arch "${pkg}"
         info=$(bsdtar -xOqf "${pkg}" .PKGINFO)
-        name=$(awk '$1 == "pkgname" { print $3 }' <<< "${info}")
-        ver=$(awk '$1 == "pkgver" { print $3 }' <<< "${info}")
+        name=$(awk '$1 == "pkgname" { print $3; exit }' <<< "${info}")
+        ver=$(awk '$1 == "pkgver" { print $3; exit }' <<< "${info}")
+        [ -n "${name}" ] && [ -n "${ver}" ] || die "${file}: invalid .PKGINFO"
         if [ -z "${version[$name]:-}" ] || [ "$(vercmp "${ver}" "${version[$name]}")" -gt 0 ]; then
             version[$name]=${ver}
             newest[$name]=${file}
@@ -201,11 +216,16 @@ for dir in "${ROOT}"/pkgs/*/; do
         [ -f "${PREBUILT}/${name}/state.txt" ] || continue
         echo "${name}: signing the package built apart"
         chown -R builder: "${PREBUILT}/${name}"
+        found_pkgs=0
         for pkg in "${PREBUILT}/${name}"/*.pkg.tar.zst; do
+            [ -e "${pkg}" ] || continue
+            found_pkgs=$((found_pkgs + 1))
+            check_pkg_arch "${pkg}"
             as_builder gpg --batch --yes --local-user "${KEYID}" --detach-sign "${pkg}"
             mv "${pkg}" "${pkg}.sig" "${OUT}/"
             built+=("$(basename "${pkg}")")
         done
+        [ "${found_pkgs}" -gt 0 ] || die "${name}: no .pkg.tar.zst in ${PREBUILT}/${name}"
         awk -v n="${name}" '$1 != n' "${OUT}/state.txt" > "${OUT}/state.new"
         cat "${PREBUILT}/${name}/state.txt" >> "${OUT}/state.new"
         mv "${OUT}/state.new" "${OUT}/state.txt"
@@ -232,11 +252,13 @@ for dir in "${ROOT}"/pkgs/*/; do
 
     echo "::group::${name} (${branch} ${sha:0:7})"
     rm -rf "${BUILD:?}/${name}"
-    cp -r "${dir}" "${BUILD}/${name}"
+    cp -R "${dir}" "${BUILD}/${name}"
     chown -R builder: "${BUILD}/${name}"
     if (cd "${BUILD}/${name}" && as_builder env GPGKEY="${KEYID}" \
             makepkg --syncdeps --rmdeps --noconfirm --clean --sign); then
         for pkg in "${BUILD}/${name}"/*.pkg.tar.zst; do
+            [ -e "${pkg}" ] || continue
+            check_pkg_arch "${pkg}"
             mv "${pkg}" "${pkg}.sig" "${OUT}/"
             built+=("$(basename "${pkg}")")
         done
@@ -252,9 +274,9 @@ for dir in "${ROOT}"/pkgs/*/; do
 done
 
 # --- determine retired packages actually present in the database / state.txt
-if [ -n "${RETIRER}" ] && [ -f "${OUT}/${REPO_NAME}.db.tar.gz" ]; then
+if [ "${#retirer_list[@]}" -gt 0 ] && [ -f "${OUT}/${REPO_NAME}.db.tar.gz" ]; then
     db_names=$(listed_names "${OUT}/${REPO_NAME}.db.tar.gz")
-    for rname in ${RETIRER}; do
+    for rname in "${retirer_list[@]}"; do
         if grep -qxF "${rname}" <<< "${db_names}"; then
             removed+=("${rname}")
         fi
